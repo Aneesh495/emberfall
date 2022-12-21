@@ -46,3 +46,10 @@ jobs:
           tar -C build/unpacked -xzf dist/the-lantern-reach-linux-x86_64.tar.gz
           (cd build/unpacked/The-Lantern-Reach && sha256sum -c SHA256SUMS)
           xvfb-run -a python3 scripts/package_smoke.py dist/the-lantern-reach-linux-x86_64.tar.gz evidence/linux-ci/replays build/package-ending.ppm
+      - name: Upload verified Linux diagnostic package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: the-lantern-reach-linux-x86_64
+          path: dist/the-lantern-reach-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
