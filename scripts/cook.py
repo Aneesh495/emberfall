@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tempfile
 
@@ -93,9 +94,33 @@ def load_catalog(source):
     return assets, placements, mesh_inputs
 
 
+def campaign_index(source, assets):
+    raw = bounded(source / "campaign.index", 32768)
+    rows = raw.decode("ascii").splitlines()
+    if not rows or rows[0] != "ember-campaign 1":
+        raise ValueError("Unsupported campaign index")
+    levels = {}
+    district = 1
+    for row in rows[1:]:
+        if not row or row.startswith("#"):
+            continue
+        level, file, group, title, hint = shlex.split(row)
+        if (len(row) > 512 or not re.fullmatch(r"[a-z0-9-]{1,64}", level)
+                or level in levels or file in levels.values() or len(levels) >= 128
+                or assets.get(file, {}).get("kind") != "scene" or not district <= int(group) <= min(6, district+1)
+                or not 0 < len(title) <= 80 or not 0 < len(hint) <= 120):
+            raise ValueError(f"Invalid campaign entry {row}")
+        levels[level] = file
+        district = int(group)
+    if list(levels)[:3] != ["aperture", "prism-gallery", "meridian"]:
+        raise ValueError("Campaign opening must preserve the three original stable IDs")
+    return raw, levels
+
+
 def cook(source, target, tool):
     target.mkdir(parents=True, exist_ok=True)
     assets, placements, mesh_inputs = load_catalog(source)
+    index, levels = campaign_index(source, assets)
     prefab_sources = {}
     for name in sorted({row[1] for row in placements}):
         chain = subprocess.check_output([str(tool), "prefab-dependencies", source / name], text=True, timeout=15).splitlines()
@@ -119,7 +144,8 @@ def cook(source, target, tool):
 
     rebuilt = []
     new_cache = {}
-    manifest = {"version": 1, "sources": assets, "outputs": {}}
+    manifest = {"version": 1, "sources": assets, "outputs": {},
+                "campaign": {"index_sha256": digest(index), "levels": levels}}
     with tempfile.TemporaryDirectory(prefix=".cook-", dir=target) as staging:
         staged = Path(staging)
         for name, record in sorted(assets.items()):
@@ -165,13 +191,15 @@ def cook(source, target, tool):
             if missing:
                 raise ValueError(f"Scene {output} references uncataloged meshes: {', '.join(sorted(set(missing)))}")
             record["mesh_dependencies"] = sorted(set(refs))
-        if load_catalog(source) != (assets, placements, mesh_inputs):
+        if (load_catalog(source) != (assets, placements, mesh_inputs)
+                or bounded(source / "campaign.index", 32768) != index):
             raise RuntimeError("Catalog inputs changed during cooking")
         for name in rebuilt:
             os.replace(staged / name, target / name)
     for old in cache.keys() - new_cache.keys():
         if NAME.fullmatch(old) and old.endswith((".scene", ".mesh")):
             (target / old).unlink(missing_ok=True)
+    atomic(target / "campaign.index", index)
     atomic(target / "manifest.json", encode(manifest))
     atomic(cache_file, encode(new_cache))
     print(json.dumps({"rebuilt": rebuilt, "total": len(new_cache)}))

@@ -76,7 +76,7 @@ void assign(Node& node,Field field,const std::string& text) {
     case Field::kind: {
         const auto space = text.find(' ');
         const auto name = std::string_view(text).substr(0,space);
-        for (unsigned i=0; i<=static_cast<unsigned>(Kind::crate); ++i) {
+        for (unsigned i=0; i<=static_cast<unsigned>(Kind::inverter); ++i) {
             if (kind_name(static_cast<Kind>(i)) != name) continue;
             node.kind = static_cast<Kind>(i);
             node.link = space == std::string::npos ? 0 : number<SceneId>(std::string_view(text).substr(space+1));

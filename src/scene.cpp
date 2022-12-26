@@ -10,9 +10,10 @@
 namespace ember {
 namespace {
 
-constexpr std::array<std::string_view,11> kinds{
+constexpr std::array<std::string_view,20> kinds{
     "decor", "solid", "spawn", "plate", "door", "exit", "checkpoint",
-    "mirror", "receiver", "platform", "crate"
+    "mirror", "receiver", "platform", "crate",
+    "ember-plate", "gleam-plate", "cargo-plate", "lever", "all", "any", "latch", "timer", "inverter"
 };
 constexpr std::size_t scene_limit = 2'000'000;
 constexpr std::size_t node_limit = 8192;
@@ -38,9 +39,18 @@ void exact_end(std::istream& line, unsigned number) {
 }
 
 bool linked(Kind kind) {
-    return kind == Kind::door || kind == Kind::platform || kind == Kind::mirror || kind == Kind::exit;
+    return kind == Kind::door || kind == Kind::platform || kind == Kind::mirror || kind == Kind::exit || kind == Kind::checkpoint;
 }
 
+}
+
+bool is_plate(Kind kind) {
+    return kind == Kind::plate || kind == Kind::ember_plate || kind == Kind::gleam_plate ||
+           kind == Kind::cargo_plate;
+}
+
+bool is_circuit(Kind kind) {
+    return kind >= Kind::all && kind <= Kind::inverter;
 }
 
 Node scene_records::read_node(std::istream& input,unsigned number) {
@@ -52,6 +62,14 @@ Node scene_records::read_node(std::istream& input,unsigned number) {
     if (found==kinds.end()) invalid("unknown node kind on line "+std::to_string(number));
     if (!input) invalid("malformed node on line "+std::to_string(number));
     node.kind = static_cast<Kind>(found-kinds.begin());
+    if (!input.eof()) input >> std::ws;
+    if (!input.eof() && input.peek() == 'i') {
+        std::string keyword;
+        input >> keyword;
+        if (keyword != "inputs") invalid("unknown node property on line " + std::to_string(number));
+        for (auto& id : node.inputs) input >> id;
+        if (!input) invalid("incomplete circuit inputs on line " + std::to_string(number));
+    }
     return node;
 }
 
@@ -59,6 +77,10 @@ void scene_records::write_node(std::ostream& output,const Node& node) {
     output << node.id << ' ' << node.parent << ' ' << kind_name(node.kind) << ' ' << std::quoted(node.name)
            << ' ' << node.position << ' ' << node.size << ' ' << node.yaw << ' ' << node.color
            << ' ' << node.link << ' ' << node.destination << ' ' << node.parameter;
+    if (node.inputs.front()) {
+        output << " inputs";
+        for (const auto id : node.inputs) output << ' ' << id;
+    }
 }
 
 bool valid_mesh_name(std::string_view name) {
@@ -121,16 +143,34 @@ void validate_scene(const Scene& scene) {
             invalid("mesh reference requires a decorative node and a local .mesh name");
         }
         if (n.parent && n.kind != Kind::decor) invalid("gameplay and solid nodes must be roots");
+        const auto signal = [](Kind kind) {
+            return is_plate(kind) || is_circuit(kind) || kind == Kind::lever || kind == Kind::receiver;
+        };
         if (n.link) {
             const auto source = scene.nodes.find(n.link);
             if (!linked(n.kind) || source == scene.nodes.end() ||
-                (n.kind == Kind::mirror && source->second.kind != Kind::receiver) ||
-                (n.kind != Kind::mirror && source->second.kind != Kind::plate &&
-                 source->second.kind != Kind::receiver)) {
+                (n.kind == Kind::mirror ? source->second.kind != Kind::receiver : !signal(source->second.kind))) {
                 invalid("invalid circuit link at node " + std::to_string(id));
             }
         }
         if ((n.kind == Kind::mirror || n.kind == Kind::door) && !n.link) invalid("circuit link required");
+        const auto count = static_cast<unsigned>(std::ranges::count_if(n.inputs,[](SceneId input) { return input != 0; }));
+        if ((count && !is_circuit(n.kind) && n.kind != Kind::checkpoint) ||
+            (is_circuit(n.kind) && !count) ||
+            ((n.kind == Kind::timer || n.kind == Kind::inverter) && count != 1) ||
+            (n.kind == Kind::latch && count > 2) ||
+            (n.kind == Kind::timer && (n.parameter < 1.0f/60 || n.parameter > 60)) ||
+            (n.kind == Kind::lever && n.parameter != 0 && n.parameter != 1 && n.parameter != 2)) {
+            invalid("invalid circuit parameters at node " + std::to_string(id));
+        }
+        for (unsigned i=0; i<count; ++i) {
+            const auto found = scene.nodes.find(n.inputs[i]);
+            if (found == scene.nodes.end() || found->first >= id ||
+                std::ranges::count(n.inputs,found->first) != 1 ||
+                (n.kind == Kind::checkpoint ? found->second.kind != Kind::latch : !signal(found->second.kind))) {
+                invalid("circuit input must be an earlier compatible node at " + std::to_string(id));
+            }
+        }
     }
     resolve_transforms(scene);
 }
