@@ -1,4 +1,5 @@
 #include "net_bytes.hpp"
+#include "emberfall/campaign.hpp"
 
 namespace ember::net {
 namespace {
@@ -45,7 +46,7 @@ std::optional<Packet> decode_packet(std::span<const std::uint8_t> bytes) {
 }
 
 Bytes encode_frame(const ServerFrame& frame) {
-    if (frame.level > 2 || !frame.epoch || frame.simulation.devices.size() > frame_device_limit) {
+    if (frame.level >= Campaign::level_limit || !frame.epoch || frame.simulation.devices.size() > frame_device_limit) {
         throw std::runtime_error("Server frame exceeds wire contract");
     }
     Writer out;
@@ -82,7 +83,7 @@ ServerFrame decode_frame(std::span<const std::uint8_t> bytes) {
     result.epoch = in.u32();
     result.acknowledged = in.u32();
     result.level = in.u8();
-    if (!result.epoch || result.level > 2) throw std::runtime_error("Invalid server frame identity");
+    if (!result.epoch || result.level >= Campaign::level_limit) throw std::runtime_error("Invalid server frame identity");
     auto& s = result.simulation;
     s.ticks = in.u64();
     s.checkpoint = in.u32();

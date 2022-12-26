@@ -1,4 +1,5 @@
 #include "emberfall/game.hpp"
+#include "emberfall/campaign.hpp"
 
 #include <bit>
 #include <numbers>
@@ -45,8 +46,8 @@ void add_player(std::vector<RenderItem>& output, const Player& p, Vec3 feet, Vec
 
 }
 
-Game::Game(const Scene& scene, bool allow_incomplete, std::shared_ptr<const MeshLibrary> assets)
-    : assets_(std::move(assets)) {
+Game::Game(const Scene& scene, bool allow_incomplete, std::shared_ptr<const MeshLibrary> assets, bool timing_assist)
+    : assets_(std::move(assets)), scene_revision_(fingerprint(write_scene(scene))), timing_assist_(timing_assist) {
     validate_scene(scene);
     const auto transforms = resolve_transforms(scene);
     std::size_t spawns = 0;
@@ -67,9 +68,12 @@ Game::Game(const Scene& scene, bool allow_incomplete, std::shared_ptr<const Mesh
         }
         const auto position = transform_point(matrix,{});
         const Instance instance{id,node.link,node.kind,node.size,node.color,position,
-                                node.destination,node.parameter,matrix};
+                                node.destination,node.parameter,matrix,node.yaw};
         const BodyPose pose{position,position,node.yaw};
         const auto entity = world_.spawn(instance,pose,Mechanism{});
+        if (is_circuit(node.kind)) circuits_.emplace_back(id,node.inputs);
+        if (node.kind == Kind::checkpoint && node.inputs.front()) checkpoint_latches_.emplace(id,node.inputs);
+        circuit_scene_ = circuit_scene_ || node.kind >= Kind::ember_plate;
         entities_.emplace(id,entity);
     }
     if (!allow_incomplete && (spawns != 2 || !exit)) throw std::runtime_error("Game scene requires two spawns and an exit");
@@ -105,17 +109,20 @@ void Game::rebuild_collision() {
 
 void Game::run_switches() {
     world_.each<Instance,Mechanism>([&](Entity, const Instance& n, Mechanism& state) {
-        if (n.kind == Kind::plate || n.kind == Kind::receiver) state.active = false;
-        if (n.kind != Kind::plate) return;
+        if (n.kind == Kind::receiver) state.active = false;
+        if (!is_plate(n.kind)) return;
+        state.active = false;
         for (std::size_t i=0; i<players_.size(); ++i) {
-            if (near(player(i).body.feet, n.origin, std::max(0.55f,std::abs(n.size.x)*0.55f))) {
+            const bool permitted = n.kind == Kind::plate || n.kind == (i==0 ? Kind::ember_plate : Kind::gleam_plate);
+            if (permitted && near(player(i).body.feet,n.origin,std::max(0.55f,std::abs(n.size.x)*0.55f))) {
                 state.active = true;
             }
         }
-        world_.each<Instance,BodyPose>([&](Entity, const Instance& other, const BodyPose& pose) {
-            if (other.kind == Kind::crate && near(pose.position,n.origin,0.7f)) state.active = true;
-        });
-    });
+        if (n.kind == Kind::plate || n.kind == Kind::cargo_plate) {
+            world_.each<Instance,BodyPose>([&](Entity, const Instance& other, const BodyPose& pose) {
+                if (other.kind == Kind::crate && near(pose.position,n.origin,0.7f)) state.active = true;
+            });
+        }    });
     world_.each<Instance,BodyPose>([&](Entity, const Instance& n, const BodyPose& pose) {
         if (n.kind != Kind::mirror) return;
         const auto delta = location(n.link)-pose.position;
@@ -126,6 +133,33 @@ void Game::run_switches() {
         if (collision_.sweep(pose.position,{0.025f,0.025f,0.025f},delta).surface) return;
         world_.get<Mechanism>(entities_.at(n.link))->active = true;
     });
+}
+
+void Game::run_circuits() {
+    for (const auto& [id,inputs] : circuits_) {
+        const auto entity = entities_.at(id);
+        const auto& relay = *world_.get<Instance>(entity);
+        auto& state = *world_.get<Mechanism>(entity);
+        const bool first = powered(inputs.front());
+        switch (relay.kind) {
+        case Kind::all:
+            state.active = std::ranges::all_of(inputs,[&](auto input) { return !input || powered(input); });
+            break;
+        case Kind::any:
+            state.active = std::ranges::any_of(inputs,[&](auto input) { return powered(input); });
+            break;
+        case Kind::latch:
+            state.active = !powered(inputs[1]) && (state.active || first);
+            break;
+        case Kind::timer:
+            if (first) state.ticks = static_cast<unsigned>(std::round(relay.parameter*60))+1;
+            else if (state.ticks && !timing_assist_) --state.ticks;
+            state.active = state.ticks > 0;
+            break;
+        case Kind::inverter: state.active = !first; break;
+        default: throw std::logic_error("Invalid circuit operation");
+        }
+    }
 }
 
 void Game::run_devices() {
@@ -139,7 +173,7 @@ void Game::run_devices() {
                 });
             }
             if (circuit) state.ticks = static_cast<std::uint32_t>(std::round(n.parameter*60))+1;
-            else if (state.ticks) --state.ticks;
+            else if (state.ticks && !(timing_assist_ && n.parameter > 0)) --state.ticks;
             const bool open = state.ticks > 0;
             if (open && !state.active) events_.push_back({Signal::latch,n.id});
             state.active = open;
@@ -182,7 +216,8 @@ void Game::interact(std::size_t index) {
     Entity nearest;
     float best = 1.7f;
     world_.each<Instance,BodyPose>([&](Entity e, const Instance& n, const BodyPose& pose) {
-        if (n.kind != Kind::mirror && n.kind != Kind::crate) return;
+        if (n.kind != Kind::mirror && n.kind != Kind::crate && n.kind != Kind::lever) return;
+        if (n.kind == Kind::lever && n.parameter != 0 && n.parameter != static_cast<float>(index+1)) return;
         const auto distance = length(pose.position-(p.body.feet+Vec3{0,0.65f,0}));
         if (distance >= best) return;
         const auto reach = pose.position-(p.body.feet+Vec3{0,0.65f,0});
@@ -197,6 +232,10 @@ void Game::interact(std::size_t index) {
     if (n.kind == Kind::mirror) {
         pose.yaw = std::remainder(pose.yaw + pi*0.5f,2*pi);
         events_.push_back({Signal::mirror,n.id});
+    } else if (n.kind == Kind::lever) {
+        auto& state = *world_.get<Mechanism>(nearest);
+        state.active = !state.active;
+        events_.push_back({Signal::latch,n.id});
     } else {
         auto direction = pose.position-p.body.feet;
         if (std::abs(direction.x) > std::abs(direction.z)) direction = {std::copysign(1.0f,direction.x),0,0};
@@ -214,9 +253,24 @@ void Game::interact(std::size_t index) {
     }
 }
 
+void Game::reset_devices(SceneId checkpoint) {
+    world_.each<Instance,BodyPose,Mechanism>([&](Entity, const Instance& n, BodyPose& pose, Mechanism& state) {
+        pose.previous = pose.position = n.origin;
+        if (n.kind == Kind::mirror) pose.yaw = n.yaw;
+        state = {};
+    });
+    if (auto found = checkpoint_latches_.find(checkpoint); found != checkpoint_latches_.end()) {
+        for (auto id : found->second) {
+            if (id) world_.get<Mechanism>(entities_.at(id))->active = true;
+        }
+    }
+    rebuild_collision();
+}
+
 void Game::restore_checkpoint(SceneId id) {
     if (id == 0) {
         checkpoint_ = 0;
+        if (circuit_scene_) reset_devices(0);
         reset_players(spawn_[0],spawn_[1]);
         return;
     }
@@ -226,6 +280,7 @@ void Game::restore_checkpoint(SceneId id) {
     }
     const auto origin = location(id);
     checkpoint_ = id;
+    if (circuit_scene_) reset_devices(id);
     const auto feet = origin + Vec3{0,0.16f,0};
     reset_players(feet + Vec3{-0.45f,0,0},feet + Vec3{0.45f,0,0});
 }
@@ -239,22 +294,18 @@ void Game::progress() {
         return;
     }
     world_.each<Instance>([&](Entity, const Instance& n) {
-        if (n.kind == Kind::checkpoint && n.id > checkpoint_) {
-            for (std::size_t i=0; i<players_.size(); ++i) {
-                if (near(player(i).body.feet,n.origin,1.0f)) {
-                    checkpoint_ = n.id;
-                    events_.push_back({Signal::checkpoint,n.id});
-                    break;
-                }
-            }
-        } else if (n.kind == Kind::exit && !completed_ && (!n.link || powered(n.link))) {
-            for (std::size_t i=0; i<players_.size(); ++i) {
-                if (near(player(i).body.feet,n.origin,0.9f)) {
-                    completed_ = true;
-                    events_.push_back({Signal::exit,n.id});
-                    break;
-                }
-            }
+        const auto present = [&](float radius) {
+            const bool first = near(player(0).body.feet,n.origin,radius);
+            const bool second = near(player(1).body.feet,n.origin,radius);
+            return circuit_scene_ ? first && second : first || second;
+        };
+        if (n.link && (n.kind == Kind::checkpoint || n.kind == Kind::exit) && !powered(n.link)) return;
+        if (n.kind == Kind::checkpoint && n.id > checkpoint_ && present(1.0f)) {
+            checkpoint_ = n.id;
+            events_.push_back({Signal::checkpoint,n.id});
+        } else if (n.kind == Kind::exit && !completed_ && present(0.9f)) {
+            completed_ = true;
+            events_.push_back({Signal::exit,n.id});
         }
     });
 }
@@ -265,6 +316,7 @@ void Game::tick(const std::array<Command,2>& commands) {
     ++ticks_;
     world_.each<BodyPose>([](Entity, BodyPose& pose) { pose.previous = pose.position; });
     run_switches();
+    run_circuits();
     run_devices();
     rebuild_collision();
     for (std::size_t i=0; i<players_.size(); ++i) {
@@ -301,7 +353,7 @@ std::vector<RenderItem> Game::extract(float alpha, std::optional<Vec3> remote_fi
         }
         float emission = 0;
         Vec3 color = n.color;
-        if (n.kind == Kind::exit || n.kind == Kind::checkpoint || n.kind == Kind::receiver || n.kind == Kind::plate) {
+        if (n.kind == Kind::exit || n.kind == Kind::checkpoint || n.kind == Kind::receiver || is_plate(n.kind) || is_circuit(n.kind) || n.kind == Kind::lever) {
             const bool lit = s.active || n.id == checkpoint_ || n.kind == Kind::exit;
             emission = lit ? 2.4f : 0.25f;
             if (lit) color = lerp(color,{0.20f,0.92f,0.74f},0.7f);
