@@ -1,0 +1,61 @@
+ember-scene 1
+title "Colored Glass"
+objective "The first iris needs both colored receivers. Use the lit bars to check each signal."
+node 1 0 spawn "Ember" -1 0.02 10.7 0.4 0.25 0.4 0 0.98 0.45 0.14 0 0 0 0 0
+node 2 0 spawn "Gleam" 1 0.02 10.7 0.4 0.25 0.4 0 0.14 0.69 0.98 0 0 0 0 0
+node 3 0 solid "Slate floor" 0 -0.37 7.11 14 0.74 9.78 0 0.31 0.25 0.43 0 0 0 0 0
+node 4 0 solid "Gallery edge" -7.16 1.6 7.11 0.32 3.2 9.78 0 0.16 0.21 0.3 0 0 0 0 0
+node 5 0 solid "Gallery edge" 7.16 1.6 7.11 0.32 3.2 9.78 0 0.16 0.21 0.3 0 0 0 0 0
+node 6 0 receiver "Beam receiver" -0.55 0.8 4.7 0.52 0.43 0.48 0 0.14 0.69 0.98 0 0 0 0 0
+node 7 0 mirror "Lantern" -3.55 0.8 4.7 0.6 0.4 0.6 0 0.98 0.45 0.14 6 0 0 0 4
+node 8 0 decor "Sight line marking" -2.05 0.021 4.7 3 0.04 0.12 0 0.14 0.69 0.98 0 0 0 0 0.75
+node 9 0 receiver "Beam receiver" -3.45 0.8 7.2 0.52 0.43 0.48 0 0.98 0.45 0.14 0 0 0 0 0
+node 10 0 mirror "Lantern" -0.45 0.8 7.2 0.6 0.4 0.6 3.1416 0.98 0.45 0.14 9 0 0 0 4
+node 11 0 decor "Sight line marking" -1.95 0.021 7.2 3 0.04 0.12 0 0.98 0.45 0.14 0 0 0 0 0.75
+node 12 0 all "Paired receivers input join" -2 2.85 2.4 0.29 0.21 0.21 0 0.23 0.86 0.67 0 0 0 0 0 inputs 6 9 0 0
+node 13 0 latch "Paired receivers memory" -2 2.85 2.4 0.29 0.21 0.21 0 0.23 0.86 0.67 0 0 0 0 0 inputs 12 0 0 0
+node 14 0 solid "Iris jamb" -5.265 1.65 2.25 3.47 3.3 0.6 0 0.31 0.25 0.43 0 0 0 0 0
+node 15 0 solid "Iris jamb" 3.265 1.65 2.25 7.47 3.3 0.6 0 0.31 0.25 0.43 0 0 0 0 0
+node 16 0 decor "Iris lamp" -3.8 1.7 2.56 0.13 1.45 0.08 0 0.23 0.86 0.67 0 0 0 0 1.4
+node 17 0 decor "Iris lamp" -0.2 1.7 2.56 0.13 1.45 0.08 0 0.23 0.86 0.67 0 0 0 0 1.4
+node 18 0 door "Relay iris" -2 1.6 2.25 3.06 3.2 0.42 0 0.31 0.25 0.43 13 0 0 0 0
+node 19 0 checkpoint "Shared landing beacon" -2 0.06 0.8 1.65 0.12 1.65 0 0.23 0.86 0.67 13 0 0 0 0 inputs 13 0 0 0
+node 20 0 solid "Slate floor" 0 -0.37 -2.625 14 0.74 9.81 0 0.31 0.25 0.43 0 0 0 0 0
+node 21 0 solid "Gallery edge" -7.16 1.6 -2.625 0.32 3.2 9.81 0 0.16 0.21 0.3 0 0 0 0 0
+node 22 0 solid "Gallery edge" 7.16 1.6 -2.625 0.32 3.2 9.81 0 0.16 0.21 0.3 0 0 0 0 0
+node 23 0 decor "Station marker" -1.7 0.023 -3.9 1.05 0.046 0.13 0 0.98 0.45 0.14 0 0 0 0 1
+node 24 0 ember-plate "Ember station" -1.7 0.05 -4.6 1.12 0.1 1.12 0 0.98 0.45 0.14 0 0 0 0 0
+node 25 0 decor "Station marker" 1.7 0.023 -3.9 1.05 0.046 0.13 0 0.14 0.69 0.98 0 0 0 0 1
+node 26 0 gleam-plate "Gleam station" 1.7 0.05 -4.6 1.12 0.1 1.12 0 0.14 0.69 0.98 0 0 0 0 0
+node 27 0 all "Paired pressure input join" 0.38 2.85 -7.35 0.29 0.21 0.21 0 0.23 0.86 0.67 0 0 0 0 0 inputs 24 26 0 0
+node 28 0 all "Paired pressure authorization" 0.38 2.85 -7.35 0.29 0.21 0.21 0 0.23 0.86 0.67 0 0 0 0 0 inputs 13 27 0 0
+node 29 0 latch "Paired pressure memory" 0.38 2.85 -7.35 0.29 0.21 0.21 0 0.23 0.86 0.67 0 0 0 0 0 inputs 28 0 0 0
+node 30 0 solid "Iris jamb" -4.355 1.65 -7.5 5.29 3.3 0.6 0 0.31 0.25 0.43 0 0 0 0 0
+node 31 0 solid "Iris jamb" 4.355 1.65 -7.5 5.29 3.3 0.6 0 0.31 0.25 0.43 0 0 0 0 0
+node 32 0 decor "Iris lamp" -1.98 1.7 -7.19 0.13 1.45 0.08 0 0.23 0.86 0.67 0 0 0 0 1.4
+node 33 0 decor "Iris lamp" 1.98 1.7 -7.19 0.13 1.45 0.08 0 0.23 0.86 0.67 0 0 0 0 1.4
+node 34 0 door "Relay iris" 0 1.6 -7.5 3.42 3.2 0.42 0 0.31 0.25 0.43 29 0 0 0 0
+node 35 0 solid "Slate floor" 0 -0.37 -12.375 14 0.74 9.81 0 0.31 0.25 0.43 0 0 0 0 0
+node 36 0 solid "Gallery edge" -7.16 1.6 -12.375 0.32 3.2 9.81 0 0.16 0.21 0.3 0 0 0 0 0
+node 37 0 solid "Gallery edge" 7.16 1.6 -12.375 0.32 3.2 9.81 0 0.16 0.21 0.3 0 0 0 0 0
+node 38 0 receiver "Beam receiver" 0.55 0.8 -14.8 0.52 0.43 0.48 0 0.98 0.45 0.14 0 0 0 0 0
+node 39 0 mirror "Lantern" 3.55 0.8 -14.8 0.6 0.4 0.6 3.1416 0.98 0.45 0.14 38 0 0 0 4
+node 40 0 decor "Sight line marking" 2.05 0.021 -14.8 3 0.04 0.12 0 0.98 0.45 0.14 0 0 0 0 0.75
+node 41 0 decor "Station marker" -0.2 0.023 -12.45 1.05 0.046 0.13 0 0.14 0.69 0.98 0 0 0 0 1
+node 42 0 gleam-plate "Gleam station" -0.2 0.05 -13.15 1.12 0.1 1.12 0 0.14 0.69 0.98 0 0 0 0 0
+node 43 0 door "Beam-blocking shutter" 2.15 0.77 -14.8 0.47 1.54 0.79 0 0.31 0.25 0.43 42 0 0 0 0
+node 44 0 all "Clear beam input join" 2 2.85 -17.1 0.29 0.21 0.21 0 0.23 0.86 0.67 0 0 0 0 0 inputs 38 42 0 0
+node 45 0 all "Clear beam authorization" 2 2.85 -17.1 0.29 0.21 0.21 0 0.23 0.86 0.67 0 0 0 0 0 inputs 29 44 0 0
+node 46 0 latch "Clear beam memory" 2 2.85 -17.1 0.29 0.21 0.21 0 0.23 0.86 0.67 0 0 0 0 0 inputs 45 0 0 0
+node 47 0 solid "Iris jamb" -3.265 1.65 -17.25 7.47 3.3 0.6 0 0.31 0.25 0.43 0 0 0 0 0
+node 48 0 solid "Iris jamb" 5.265 1.65 -17.25 3.47 3.3 0.6 0 0.31 0.25 0.43 0 0 0 0 0
+node 49 0 decor "Iris lamp" 0.2 1.7 -16.94 0.13 1.45 0.08 0 0.23 0.86 0.67 0 0 0 0 1.4
+node 50 0 decor "Iris lamp" 3.8 1.7 -16.94 0.13 1.45 0.08 0 0.23 0.86 0.67 0 0 0 0 1.4
+node 51 0 door "Relay iris" 2 1.6 -17.25 3.06 3.2 0.42 0 0.31 0.25 0.43 46 0 0 0 0
+node 52 0 solid "Slate floor" 0 -0.37 -19.585 14 0.74 4.73 0 0.31 0.25 0.43 0 0 0 0 0
+node 53 0 solid "Gallery edge" -7.16 1.6 -19.585 0.32 3.2 4.73 0 0.16 0.21 0.3 0 0 0 0 0
+node 54 0 solid "Gallery edge" 7.16 1.6 -19.585 0.32 3.2 4.73 0 0.16 0.21 0.3 0 0 0 0 0
+node 55 0 exit "Beacon chamber" 2 0.11 -19.87 1.92 0.22 1.92 0 0.23 0.86 0.67 46 0 0 0 0
+node 56 0 decor "Beacon column" 0.65 1.25 -20.54 0.22 2.5 0.34 0 0.3 0.46 0.56 0 0 0 0 0.75
+node 57 0 decor "Beacon column" 3.35 1.25 -20.54 0.22 2.5 0.34 0 0.3 0.46 0.56 0 0 0 0 0.75
+node 58 0 decor "Beacon lantern" 2 2.48 -20.54 2.8 0.18 0.3 0 0.23 0.86 0.67 0 0 0 0 1.9

@@ -1,0 +1,60 @@
+# cargo
+walk 0 4.28 5.2
+use 0 2
+walk 0 3.38 5.2
+use 0 2
+walk 0 2.48 5.2
+use 0 1
+walk 1 4 6.8
+wait 37
+active 12
+walk 0 1.67 3.89
+walk 0 1.67 1.32
+walk 1 2.33 3.89
+walk 1 2.33 1.32
+# shutter
+walk 1 0.2 -2.4
+wait 38
+walk 0 -3.55 -3.15
+use 0 1
+wait 37
+active 30
+walk 0 -2.33 -5.36
+walk 0 -2.33 -7.93
+walk 1 -1.67 -5.36
+walk 1 -1.67 -7.93
+# lift
+walk 0 -0.48 -11.8
+walk 0 -0.48 -13.35
+walk 1 0.48 -11.8
+walk 1 0.48 -13.35
+wait 146
+active 44
+walk 0 -0.48 -16.3
+walk 1 0.48 -16.3
+# timer
+walk 0 0.3 -24.7
+walk 1 3.7 -24.7
+wait 37
+active 56
+walk 0 1.67 -26.46
+walk 0 1.67 -29.03
+walk 1 2.33 -26.46
+walk 1 2.33 -29.03
+# ring
+walk 0 -4.3 -31.25
+walk 1 4.3 -31.25
+walk 0 -4.3 -33.45
+use 0 1
+walk 1 4.3 -33.45
+use 1 1
+wait 37
+active 70
+walk 0 -1.33 -35.71
+walk 0 -1.33 -38.28
+walk 1 -0.67 -35.71
+walk 1 -0.67 -38.28
+walk 0 -1.35 -39.47
+walk 1 -0.65 -39.47
+wait 4
+complete

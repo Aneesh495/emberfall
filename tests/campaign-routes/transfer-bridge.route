@@ -1,0 +1,33 @@
+# ferry
+walk 0 1.52 6.55
+walk 0 1.52 5
+walk 1 2.48 6.55
+walk 1 2.48 5
+wait 205
+active 10
+walk 0 1.52 -1.9
+walk 1 2.48 -1.9
+# lift
+walk 0 -1.48 -3.55
+walk 0 -1.48 -5.1
+walk 1 -0.52 -3.55
+walk 1 -0.52 -5.1
+wait 146
+active 20
+walk 0 -1.48 -8.05
+walk 1 -0.52 -8.05
+# lever
+walk 0 -4.2 -16.45
+use 0 1
+walk 1 0.2 -16.45
+use 1 1
+wait 37
+active 28
+walk 0 -2.33 -18.71
+walk 0 -2.33 -21.28
+walk 1 -1.67 -18.71
+walk 1 -1.67 -21.28
+walk 0 -2.35 -22.47
+walk 1 -1.65 -22.47
+wait 4
+complete

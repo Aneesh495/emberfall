@@ -21,3 +21,38 @@ mesh-image prism-monitor.gltf prism-relief.png
 mesh-image prism-monitor.gltf prism-metal.png
 
 mesh meridian-heliograph.gltf a305fe3d22774e8d8acfbdb41e6c8f7c
+
+# Lantern Reach campaign
+scene 04-counterbalance.scene 4623413eaed05027b62c087500a10c3a
+scene 05-twin-iris.scene 39943c47c16b54308378a9075ccafdde
+scene 06-lockkeeper.scene 2d896145c2d7555c849909ae01049ffe
+scene 07-glassworks.scene 41b5560ac9f854a3bcc3eb9c29591a7a
+scene 08-shutter-lane.scene 8181bf39812458dd8d64b4717ee395ed
+scene 09-counterweight-optics.scene fd7d49b5dfe859d09809536450599f3f
+scene 10-split-signal.scene 4544c6405e0a56569e6058f18326a98e
+scene 11-colored-glass.scene cf98b626b6f7557b88b7b9a743ca82ee
+scene 12-long-prism.scene 438612fe519e5420bf36ca0cf0a28c1d
+scene 13-lift-yard.scene 9d57508ce79050c1bab0d3dbc2b33091
+scene 14-deadweight.scene f76e2bfacddc554f9fcd8fe0ef8cbedd
+scene 15-service-shafts.scene 2744bce6358a5c58abd019b5e309b8c4
+scene 16-switchback.scene c002a7991ad05eb2ae8732fc1320942b
+scene 17-transfer-bridge.scene 6a7f6c60677756f9ac524c6cf86fbbba
+scene 18-machine-hall.scene 7c247aab7ea95ac88cf94d293376a8fa
+scene 19-relay-archive.scene c86be3a1b09b562a94f86fd5262b0cdb
+scene 20-surge-chambers.scene eb342dc9a81051e89bc50d106f210606
+scene 21-counterflow.scene b61d30a4916c55e2a870886918c6fe19
+scene 22-pendulum-relay.scene 61244b2e74f558e0b2593c2a814bf09d
+scene 23-reservoir.scene 5b7ac8e4296c510c924849e51d236cec
+scene 24-chain-room.scene c59dc7f2d5e15d76bd3c86913628a793
+scene 25-divided-passage.scene c75490a79a2b5a4880f947fe3dbdbf2b
+scene 26-echo-span.scene ff7b87a99f1a5cd8a446b81bad561c9c
+scene 27-counterpart.scene 3d1f083f6f37573bbc8bcefe1a9bdf39
+scene 28-blind-junction.scene 1670427fd290566d8664a2eaccefd60f
+scene 29-shared-ascent.scene 2d46dd4872025dab88f86f92ed388649
+scene 30-observatory-ring.scene e502a26a51575b418daa570c0b7928fc
+scene 31-lantern-forge.scene e609efd831255ee48119847d9faccd7f
+scene 32-crown-aperture.scene a3a57f18f3695b13a0d40706fe37cef8
+scene 33-false-meridian.scene e6e2db02903c514898681ec07923deeb
+scene 34-night-transit.scene 3d76a22765cb57f0a1e4e092371bc0c0
+scene 35-beacon-array.scene 16b590cd43835708ab54468a35c1ea4e
+scene 36-lantern-reach.scene bc5409ef375e5c06ba1ae0b9b56ee7c1

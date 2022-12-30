@@ -39,7 +39,7 @@ void exact_end(std::istream& line, unsigned number) {
 }
 
 bool linked(Kind kind) {
-    return kind == Kind::door || kind == Kind::platform || kind == Kind::mirror || kind == Kind::exit || kind == Kind::checkpoint;
+    return kind == Kind::door || kind == Kind::platform || kind == Kind::mirror || kind == Kind::exit || kind == Kind::checkpoint || kind == Kind::ember_plate || kind == Kind::gleam_plate;
 }
 
 }
@@ -149,7 +149,8 @@ void validate_scene(const Scene& scene) {
         if (n.link) {
             const auto source = scene.nodes.find(n.link);
             if (!linked(n.kind) || source == scene.nodes.end() ||
-                (n.kind == Kind::mirror ? source->second.kind != Kind::receiver : !signal(source->second.kind))) {
+                (n.kind == Kind::mirror ? source->second.kind != Kind::receiver :
+                 is_plate(n.kind) ? source->second.kind != Kind::platform : !signal(source->second.kind))) {
                 invalid("invalid circuit link at node " + std::to_string(id));
             }
         }
@@ -160,7 +161,8 @@ void validate_scene(const Scene& scene) {
             ((n.kind == Kind::timer || n.kind == Kind::inverter) && count != 1) ||
             (n.kind == Kind::latch && count > 2) ||
             (n.kind == Kind::timer && (n.parameter < 1.0f/60 || n.parameter > 60)) ||
-            (n.kind == Kind::lever && n.parameter != 0 && n.parameter != 1 && n.parameter != 2)) {
+            (n.kind == Kind::lever && ((n.parameter != 0 && n.parameter != 1 && n.parameter != 2) ||
+             (n.destination != Vec3{} && n.destination != Vec3{1,0,0})))) {
             invalid("invalid circuit parameters at node " + std::to_string(id));
         }
         for (unsigned i=0; i<count; ++i) {

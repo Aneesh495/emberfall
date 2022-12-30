@@ -1,0 +1,33 @@
+# lift
+walk 0 -2.48 6.7
+walk 0 -2.48 5.15
+walk 1 -1.52 6.7
+walk 1 -1.52 5.15
+wait 146
+active 10
+walk 0 -2.48 2.2
+walk 1 -1.52 2.2
+# ferry
+walk 0 1.52 -4.8
+walk 0 1.52 -6.35
+walk 1 2.48 -4.8
+walk 1 2.48 -6.35
+wait 205
+active 20
+walk 0 1.52 -13.25
+walk 1 2.48 -13.25
+# shutter
+walk 1 2.2 -14.25
+wait 38
+walk 0 -1.55 -15
+use 0 1
+wait 37
+active 32
+walk 0 -0.33 -17.21
+walk 0 -0.33 -19.78
+walk 1 0.33 -17.21
+walk 1 0.33 -19.78
+walk 0 -0.35 -20.97
+walk 1 0.35 -20.97
+wait 4
+complete
