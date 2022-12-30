@@ -70,7 +70,7 @@ Game::Game(const Scene& scene, bool allow_incomplete, std::shared_ptr<const Mesh
         const Instance instance{id,node.link,node.kind,node.size,node.color,position,
                                 node.destination,node.parameter,matrix,node.yaw};
         const BodyPose pose{position,position,node.yaw};
-        const auto entity = world_.spawn(instance,pose,Mechanism{});
+        const auto entity = world_.spawn(instance,pose,Mechanism{.active=node.kind==Kind::lever && node.destination.x==1});
         if (is_circuit(node.kind)) circuits_.emplace_back(id,node.inputs);
         if (node.kind == Kind::checkpoint && node.inputs.front()) checkpoint_latches_.emplace(id,node.inputs);
         circuit_scene_ = circuit_scene_ || node.kind >= Kind::ember_plate;
@@ -112,9 +112,11 @@ void Game::run_switches() {
         if (n.kind == Kind::receiver) state.active = false;
         if (!is_plate(n.kind)) return;
         state.active = false;
+        Vec3 pad = n.origin;
+        if (n.link) pad += location(n.link)-world_.get<Instance>(entities_.at(n.link))->origin;
         for (std::size_t i=0; i<players_.size(); ++i) {
             const bool permitted = n.kind == Kind::plate || n.kind == (i==0 ? Kind::ember_plate : Kind::gleam_plate);
-            if (permitted && near(player(i).body.feet,n.origin,std::max(0.55f,std::abs(n.size.x)*0.55f))) {
+            if (permitted && (!n.link || player(i).body.ground==n.link) && near(player(i).body.feet,pad,std::max(0.55f,std::abs(n.size.x)*0.55f))) {
                 state.active = true;
             }
         }
@@ -244,9 +246,10 @@ void Game::interact(std::size_t index) {
         const auto half = (shape.maximum-shape.minimum)*0.5f;
         const auto movement = direction*0.45f;
         const auto next = pose.position+movement;
-        const auto floor = collision_.sweep(next,half,{0,-0.2f,0},n.id);
-        if (!collision_.sweep(pose.position,half,movement,n.id).surface &&
-            collision_.clear(next,half,n.id) && floor.surface && floor.normal.y > 0) {
+        const Vec3 clearance{0,0.002f,0};
+        const auto floor = collision_.sweep(next+clearance,half,{0,-0.2f,0},n.id);
+        if (!collision_.sweep(pose.position+clearance,half,movement,n.id).surface &&
+            collision_.clear(next+clearance,half,n.id) && floor.surface && floor.normal.y > 0) {
             pose.position = next;
             rebuild_collision();
         }
@@ -257,7 +260,7 @@ void Game::reset_devices(SceneId checkpoint) {
     world_.each<Instance,BodyPose,Mechanism>([&](Entity, const Instance& n, BodyPose& pose, Mechanism& state) {
         pose.previous = pose.position = n.origin;
         if (n.kind == Kind::mirror) pose.yaw = n.yaw;
-        state = {};
+        state = {.active=n.kind==Kind::lever && n.destination.x==1};
     });
     if (auto found = checkpoint_latches_.find(checkpoint); found != checkpoint_latches_.end()) {
         for (auto id : found->second) {
@@ -342,7 +345,13 @@ std::vector<RenderItem> Game::extract(float alpha, std::optional<Vec3> remote_fi
     std::vector<RenderItem> output;
     output.reserve(world_.size()+20);
     world_.each<Instance,BodyPose,Mechanism>([&](Entity, const Instance& n, const BodyPose& pose, const Mechanism& s) {
-        const auto position = lerp(pose.previous,pose.position,std::clamp(alpha,0.0f,1.0f));
+        auto position = lerp(pose.previous,pose.position,std::clamp(alpha,0.0f,1.0f));
+        if (is_plate(n.kind) && n.link) {
+            const auto support = entities_.at(n.link);
+            const auto& deck = *world_.get<BodyPose>(support);
+            position += lerp(deck.previous,deck.position,std::clamp(alpha,0.0f,1.0f)) -
+                        world_.get<Instance>(support)->origin;
+        }
         const auto id = static_cast<std::uint64_t>(n.id)*16;
         if (n.kind == Kind::decor) {
             if (!imported_nodes_.contains(n.id)) {

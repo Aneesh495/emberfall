@@ -1,0 +1,38 @@
+# cargo
+walk 0 -4.28 5.2
+use 0 2
+walk 0 -3.38 5.2
+use 0 2
+walk 0 -2.48 5.2
+use 0 1
+walk 1 -4 6.8
+wait 37
+active 12
+walk 0 -2.33 3.89
+walk 0 -2.33 1.32
+walk 1 -1.67 3.89
+walk 1 -1.67 1.32
+# lever
+walk 0 -0.2 -3.1
+use 0 1
+walk 1 4.2 -3.1
+use 1 1
+wait 37
+active 26
+walk 0 1.67 -5.36
+walk 0 1.67 -7.93
+walk 1 2.33 -5.36
+walk 1 2.33 -7.93
+# pair
+walk 0 -1.7 -12.85
+walk 1 1.7 -12.85
+wait 37
+active 41
+walk 0 -0.33 -14.61
+walk 0 -0.33 -17.18
+walk 1 0.33 -14.61
+walk 1 0.33 -17.18
+walk 0 -0.35 -18.37
+walk 1 0.35 -18.37
+wait 4
+complete
