@@ -23,8 +23,15 @@ public:
     Platform& operator=(const Platform&) = delete;
     Input input(const std::function<void(const SDL_Event&)>& observer = {});
     void set_fullscreen(bool enabled) const;
+    void load_bindings(const std::filesystem::path& path);
+    std::string binding_summary(bool solo) const;
     SDL_Window* window() const { return window_; }
 private:
+    enum Action { forward, back, left, right, jump, use, crouch, swap, follow, restart, hint, action_count };
+    std::array<SDL_Scancode,action_count> bindings_{
+        SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_SPACE,
+        SDL_SCANCODE_E, SDL_SCANCODE_LCTRL, SDL_SCANCODE_TAB, SDL_SCANCODE_F, SDL_SCANCODE_R, SDL_SCANCODE_H
+    };
     SDL_Window* window_{};
     SDL_Gamepad* pad_{};
     bool focused_{true};
