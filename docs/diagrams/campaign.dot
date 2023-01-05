@@ -1,0 +1,19 @@
+digraph campaign {
+  graph [rankdir=LR, bgcolor="white", pad=0.2, label="Lantern Reach campaign", labelloc=t];
+  node [shape=box, style="rounded,filled", color="#335574", fillcolor="#e9f1f8", fontname="Helvetica"];
+  edge [color="#436683", fontname="Helvetica", fontsize=10];
+  source [label="Scene catalog and stable level index"];
+  cook [label="Cook and validate"];
+  app [label="Native game and bounded scene stream"];
+  game [label="Paired controllers, circuits and motion"];
+  save [label="Stable-ID checkpoint and unlock"];
+  peer [label="Authoritative epoch snapshots"];
+  tape [label="Versioned replay"];
+  verify [label="Independent completion checker"];
+  source -> cook -> app -> game;
+  game -> save;
+  game -> peer;
+  game -> tape;
+  tape -> verify;
+  cook -> verify [style=dashed];
+}

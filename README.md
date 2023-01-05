@@ -1,10 +1,10 @@
 # Emberfall
 
-Emberfall is a C++23 engine and scene workshop for *The Lantern Reach*. Two explorers work through a shuttered observatory by holding relays, aiming a lantern, and crossing a powered ferry. Play solo by switching explorers or invite a second player over IPv4.
+Emberfall is a C++23 engine and scene workshop for *The Lantern Reach*. Two explorers work through a shuttered observatory by holding relays, aiming lanterns, moving counterweights and riding powered decks. Play solo by switching explorers or invite a second player over IPv4.
 
 ![The Prism Gallery rendered by Emberfall](docs/media/prism.png)
 
-## Run the preview
+## Play The Lantern Reach
 
 Install CMake 3.25+, Ninja, Python 3.10+, a C++23 compiler, Vulkan 1.3 headers and loader, and glslang. On macOS arm64, use MoltenVK. On Linux x86-64, use a Vulkan-capable GPU driver and SDL's X11 development dependencies. The diagnostic package bundles the Vulkan loader and MoltenVK on macOS.
 
@@ -32,4 +32,10 @@ The runtime advances a generation-checked archetype world at 60 Hz. The Vulkan r
 - [Measured portability diagnostic](docs/DIAGNOSTICS.md)
 - [Current build and gate status](docs/BUILD_STATUS.md) and [capability coverage](docs/COVERAGE.md)
 
-The preview supports complete scripted runs of all three levels. The Linux hardware acceptance campaign and full engine feature set remain incomplete.
+The 36-level campaign spans six districts and keeps Aperture, Prism Gallery and Meridian as the opening. Press H for a room hint, R to restore the last beacon, or Tab to switch explorers in solo play. The chapter menu shows unlocked maps. The settings menu offers Solo timing assist.
+
+- [Campaign level bible and intended solutions](docs/CAMPAIGN.md)
+- [Campaign runtime and verification](docs/CAMPAIGN_RUNTIME.md)
+- [GitHub releases](https://github.com/Aneesh495/emberfall/releases)
+
+The release is a campaign prerelease. See the release evidence for packaged playback and network diagnostics. Physical two-machine LAN and dedicated Linux GPU acceptance remain open.

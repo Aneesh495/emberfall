@@ -298,9 +298,18 @@ def verify(bundle, source, tool):
 
     expected = ("01-aperture.scene", "02-prism.scene", "03-meridian.scene")
     levels = bundle / "levels"
-    catalog = read(levels / "manifest.json")["outputs"]
+    cooked = read(levels / "manifest.json")
+    catalog = cooked["outputs"]
     scene_names = {name for name in catalog if name.endswith(".scene")}
-    check(scene_names == set(expected), "Packaged level coverage mismatch")
+    if (source_index := source / "assets/levels/campaign.index").is_file():
+        check(digest(levels / "campaign.index") == digest(source_index) == cooked["campaign"]["index_sha256"],
+              "Campaign index differs from trusted source")
+        trusted_levels = dict(line.split()[:2] for line in source_index.read_text().splitlines()[1:]
+                              if line and not line.startswith("#"))
+        check(cooked["campaign"]["levels"] == trusted_levels and scene_names == set(trusted_levels.values()),
+              "Packaged level coverage mismatch")
+    else:
+        check(scene_names == set(expected), "Packaged legacy level coverage mismatch")
     files = {path.name for path in levels.iterdir() if path.suffix in (".scene", ".mesh")}
     check(files == set(catalog), "Cooked asset inventory mismatch")
     for name, record in catalog.items():

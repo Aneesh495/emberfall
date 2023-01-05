@@ -70,3 +70,23 @@ release: verify
 	$(MAKE) package-game
 docs:
 	python3 scripts/check_docs.py
+
+CAMPAIGN_RUN ?= $(BUILD)/campaign-evidence
+.PHONY: campaign-lint campaign-playthrough campaign-net campaign-package campaign-verify campaign-controls
+campaign-lint: cook
+	python3 scripts/campaign_evidence.py lint "$(BUILD)/levels"
+campaign-playthrough: campaign-lint
+	cmake --build "$(BUILD)" --target campaign_routes
+	mkdir -p "$(CAMPAIGN_RUN)"
+	"$(BUILD)/campaign_routes" "$(BUILD)/levels" tests/campaign-routes "$(CAMPAIGN_RUN)/traces" > "$(CAMPAIGN_RUN)/routes.log"
+	python3 scripts/campaign_evidence.py seal "$(BUILD)/levels" "$(BUILD)/ember-tool" "$(CAMPAIGN_RUN)"
+campaign-net: campaign-lint
+	cmake --build "$(BUILD)" --target campaign_routes
+	mkdir -p "$(CAMPAIGN_RUN)"
+	"$(BUILD)/campaign_routes" "$(BUILD)/levels" tests/campaign-routes "$(CAMPAIGN_RUN)" --loopback > "$(CAMPAIGN_RUN)/network.log"
+	@if test -f "$(CAMPAIGN_RUN)/routes.log"; then python3 scripts/campaign_evidence.py seal "$(BUILD)/levels" "$(BUILD)/ember-tool" "$(CAMPAIGN_RUN)"; fi
+campaign-package: package-game
+campaign-verify:
+	python3 scripts/campaign_evidence.py verify "$(BUILD)/levels" "$(BUILD)/ember-tool" "$(CAMPAIGN_RUN)"
+campaign-controls:
+	python3 scripts/campaign_evidence.py controls "$(BUILD)/levels" "$(BUILD)/ember-tool" "$(CAMPAIGN_RUN)"
