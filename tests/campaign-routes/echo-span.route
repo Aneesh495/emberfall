@@ -1,0 +1,37 @@
+# beam
+walk 1 0.2 6.85
+wait 38
+walk 0 -3.55 6.1
+use 0 1
+wait 37
+active 12
+walk 0 -2.33 3.89
+walk 0 -2.33 1.32
+walk 1 -1.67 3.89
+walk 1 -1.67 1.32
+# fork
+walk 0 -4.3 -0.9
+walk 1 4.3 -0.9
+walk 0 -4.3 -3.1
+use 0 1
+walk 1 4.3 -3.1
+use 1 1
+wait 37
+active 27
+walk 0 1.67 -5.36
+walk 0 1.67 -7.93
+walk 1 2.33 -5.36
+walk 1 2.33 -7.93
+# ferry
+walk 0 -1.48 -11.45
+walk 0 -1.48 -13
+walk 1 -0.52 -11.45
+walk 1 -0.52 -13
+wait 205
+active 41
+walk 0 -1.48 -19.9
+walk 1 -0.52 -19.9
+walk 0 -1.35 -21.05
+walk 1 -0.65 -21.05
+wait 4
+complete

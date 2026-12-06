@@ -1,0 +1,39 @@
+# fork
+walk 0 -4.3 8.35
+walk 1 4.3 8.35
+walk 0 -4.3 6.15
+use 0 1
+walk 1 4.3 6.15
+use 1 1
+wait 37
+active 10
+walk 0 0.67 3.89
+walk 0 0.67 1.32
+walk 1 1.33 3.89
+walk 1 1.33 1.32
+# beam
+walk 1 0.2 -2.4
+wait 38
+walk 0 -3.55 -3.15
+use 0 1
+wait 37
+active 27
+walk 0 -2.33 -5.36
+walk 0 -2.33 -7.93
+walk 1 -1.67 -5.36
+walk 1 -1.67 -7.93
+# lever
+walk 0 -0.2 -12.35
+use 0 1
+walk 1 4.2 -12.35
+use 1 1
+wait 37
+active 40
+walk 0 1.67 -14.61
+walk 0 1.67 -17.18
+walk 1 2.33 -14.61
+walk 1 2.33 -17.18
+walk 0 1.65 -18.37
+walk 1 2.35 -18.37
+wait 4
+complete

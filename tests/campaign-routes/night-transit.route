@@ -1,0 +1,33 @@
+# shutter
+walk 1 -0.2 6.85
+wait 38
+walk 0 3.55 6.1
+use 0 1
+wait 37
+active 13
+walk 0 1.67 3.89
+walk 0 1.67 1.32
+walk 1 2.33 3.89
+walk 1 2.33 1.32
+# timer
+walk 0 -3.7 -3.6
+walk 1 -0.3 -3.6
+wait 37
+active 31
+walk 0 -2.33 -5.36
+walk 0 -2.33 -7.93
+walk 1 -1.67 -5.36
+walk 1 -1.67 -7.93
+# ferry
+walk 0 0.52 -11.45
+walk 0 0.52 -13
+walk 1 1.48 -11.45
+walk 1 1.48 -13
+wait 205
+active 45
+walk 0 0.52 -19.9
+walk 1 1.48 -19.9
+walk 0 0.65 -21.05
+walk 1 1.35 -21.05
+wait 4
+complete

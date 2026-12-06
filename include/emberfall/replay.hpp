@@ -21,6 +21,6 @@ struct Replay {
 Replay read_replay(const std::filesystem::path& path);
 void write_replay(const std::filesystem::path& path,const Replay& replay);
 Progress replay_start(const Campaign& campaign,const Replay& replay);
-std::uint64_t check_replay(const Campaign& campaign,const Replay& replay);
+std::uint64_t check_replay(const Campaign& campaign,const Replay& replay, bool require_completion = false);
 
 }

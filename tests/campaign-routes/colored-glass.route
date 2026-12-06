@@ -1,0 +1,35 @@
+# twinbeam
+walk 0 -3.55 5.55
+use 0 1
+walk 1 -0.45 8.05
+use 1 1
+wait 37
+active 13
+walk 0 -2.33 3.39
+walk 0 -2.33 0.82
+walk 1 -1.67 3.39
+walk 1 -1.67 0.82
+# pair
+walk 0 -1.7 -4.6
+walk 1 1.7 -4.6
+wait 37
+active 29
+walk 0 -0.33 -6.36
+walk 0 -0.33 -8.93
+walk 1 0.33 -6.36
+walk 1 0.33 -8.93
+# shutter
+walk 1 -0.2 -13.15
+wait 38
+walk 0 3.55 -13.9
+use 0 1
+wait 37
+active 46
+walk 0 1.67 -16.11
+walk 0 1.67 -18.68
+walk 1 2.33 -16.11
+walk 1 2.33 -18.68
+walk 0 1.65 -19.87
+walk 1 2.35 -19.87
+wait 4
+complete

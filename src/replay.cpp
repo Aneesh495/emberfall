@@ -93,7 +93,7 @@ Progress replay_start(const Campaign& campaign,const Replay& replay) {
     return start;
 }
 
-std::uint64_t check_replay(const Campaign& campaign,const Replay& replay) {
+std::uint64_t check_replay(const Campaign& campaign,const Replay& replay, bool require_completion) {
     auto game = campaign.load(replay_start(campaign,replay),replay.timing_assist);
     for (std::size_t i=0; i<replay.ticks.size(); ++i) {
         if (game->completed()) throw std::runtime_error("Replay continues after level completion");
@@ -105,6 +105,7 @@ std::uint64_t check_replay(const Campaign& campaign,const Replay& replay) {
                 ", recorded " + std::to_string(record.state) + ", observed " + std::to_string(observed));
         }
     }
+    if (require_completion && !game->completed()) throw std::runtime_error("Replay ended before completion");
     return game->state_hash();
 }
 

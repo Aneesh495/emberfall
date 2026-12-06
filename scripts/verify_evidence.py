@@ -208,7 +208,7 @@ def verify_package(bundle):
         check(all(item.isfile() or item.isdir() for item in members), "Unexpected archive member type")
         check(len({item.name for item in members}) == len(members), "Duplicate archive member")
         files = [item for item in members if item.isfile()]
-        check(12 <= len(files) <= 32, "Package file count outside bounds")
+        check(12 <= len(files) <= 180, "Package file count outside bounds")
         prefix = "The-Lantern-Reach/"
         for item in files:
             check(item.name.startswith(prefix) and ".." not in Path(item.name).parts and

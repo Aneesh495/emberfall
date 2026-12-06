@@ -1,0 +1,41 @@
+# fork
+walk 0 -4.3 8.35
+walk 1 4.3 8.35
+walk 0 -4.3 6.15
+use 0 1
+walk 1 4.3 6.15
+use 1 1
+wait 37
+active 10
+walk 0 -1.33 3.89
+walk 0 -1.33 1.32
+walk 1 -0.67 3.89
+walk 1 -0.67 1.32
+# invert
+walk 0 -0.2 -3.1
+use 0 1
+wait 10
+inactive 22
+walk 1 4.2 -3.1
+use 1 1
+wait 37
+active 25
+walk 0 1.67 -5.36
+walk 0 1.67 -7.93
+walk 1 2.33 -5.36
+walk 1 2.33 -7.93
+# shutter
+walk 1 0.2 -11.65
+wait 38
+walk 0 -3.55 -12.4
+use 0 1
+wait 37
+active 42
+walk 0 -2.33 -14.61
+walk 0 -2.33 -17.18
+walk 1 -1.67 -14.61
+walk 1 -1.67 -17.18
+walk 0 -2.35 -18.37
+walk 1 -1.65 -18.37
+wait 4
+complete

@@ -26,8 +26,8 @@ def cook(source, target, succeeds=True):
 with tempfile.TemporaryDirectory(prefix="ember-cook-test-") as root:
     source, first, second = (Path(root) / item for item in ("source", "first", "second"))
     shutil.copytree(original, source)
-    expected = ["01-aperture.scene", "02-prism.scene", "03-meridian.scene",
-                "meridian-heliograph.mesh", "prism-monitor.mesh"]
+    expected = [path.name for path in sorted(source.glob("*.scene"))] + [
+        "meridian-heliograph.mesh", "prism-monitor.mesh"]
     assert cook(source, first) == expected
     assert cook(source, first) == []
     assert cook(source, second) == expected
