@@ -1,5 +1,8 @@
 #include "platform.hpp"
 
+#include <iomanip>
+#include <sstream>
+
 namespace ember::native {
 namespace {
 
@@ -63,21 +66,21 @@ Input Platform::input(const std::function<void(const SDL_Event&)>& observer) {
             break;
         case SDL_EVENT_KEY_DOWN:
             if (event.key.repeat || !focused_) break;
+            input.select |= event.key.scancode==bindings_[swap];
+            input.jump |= event.key.scancode==bindings_[jump];
+            input.interact |= event.key.scancode==bindings_[use];
+            input.restart |= event.key.scancode==bindings_[restart];
+            input.follow |= event.key.scancode==bindings_[follow];
+            input.hint |= event.key.scancode==bindings_[hint];
             switch (event.key.scancode) {
             case SDL_SCANCODE_ESCAPE: input.pause = true; break;
             case SDL_SCANCODE_RETURN: input.enter = true; break;
-            case SDL_SCANCODE_TAB: input.select = true; break;
-            case SDL_SCANCODE_SPACE: input.jump = true; break;
-            case SDL_SCANCODE_E: input.interact = true; break;
             case SDL_SCANCODE_F9: input.monitor = true; break;
             case SDL_SCANCODE_F11: input.fullscreen = true; break;
             case SDL_SCANCODE_UP: input.up = true; break;
             case SDL_SCANCODE_DOWN: input.down = true; break;
             case SDL_SCANCODE_LEFT: input.left = true; break;
             case SDL_SCANCODE_RIGHT: input.right = true; break;
-            case SDL_SCANCODE_R: input.restart = true; break;
-            case SDL_SCANCODE_F: input.follow = true; break;
-            case SDL_SCANCODE_H: input.hint = true; break;
             default: break;
             }
             break;
@@ -88,7 +91,7 @@ Input Platform::input(const std::function<void(const SDL_Event&)>& observer) {
             case SDL_GAMEPAD_BUTTON_EAST: input.interact = true; break;
             case SDL_GAMEPAD_BUTTON_NORTH: input.select = true; break;
             case SDL_GAMEPAD_BUTTON_START: input.pause = true; break;
-            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: input.hint = true; break;
+            case SDL_GAMEPAD_BUTTON_BACK: input.hint = true; break;
             case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: input.follow = true; break;
             case SDL_GAMEPAD_BUTTON_DPAD_UP: input.up = true; break;
             case SDL_GAMEPAD_BUTTON_DPAD_DOWN: input.down = true; break;
@@ -102,12 +105,52 @@ Input Platform::input(const std::function<void(const SDL_Event&)>& observer) {
     }
     if (!focused_) return input;
     const auto* keys = SDL_GetKeyboardState(nullptr);
-    input.movement.x = std::clamp(static_cast<float>(keys[SDL_SCANCODE_D]) -
-                                 static_cast<float>(keys[SDL_SCANCODE_A])+axis(pad_,SDL_GAMEPAD_AXIS_LEFTX),-1.0f,1.0f);
-    input.movement.z = std::clamp(static_cast<float>(keys[SDL_SCANCODE_S]) -
-                                 static_cast<float>(keys[SDL_SCANCODE_W])+axis(pad_,SDL_GAMEPAD_AXIS_LEFTY),-1.0f,1.0f);
-    input.crouch = keys[SDL_SCANCODE_LCTRL] || (pad_ && SDL_GetGamepadButton(pad_,SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
+    input.movement.x = std::clamp(static_cast<float>(keys[bindings_[right]]) -
+                                 static_cast<float>(keys[bindings_[left]])+axis(pad_,SDL_GAMEPAD_AXIS_LEFTX),-1.0f,1.0f);
+    input.movement.z = std::clamp(static_cast<float>(keys[bindings_[back]]) -
+                                 static_cast<float>(keys[bindings_[forward]])+axis(pad_,SDL_GAMEPAD_AXIS_LEFTY),-1.0f,1.0f);
+    input.crouch = keys[bindings_[crouch]] || (pad_ && SDL_GetGamepadButton(pad_,SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
     return input;
+}
+
+void Platform::load_bindings(const std::filesystem::path& path) {
+    if (!std::filesystem::exists(path)) return;
+    auto keys = bindings_;
+    std::array<bool,action_count> assigned{};
+    constexpr std::array<std::string_view,action_count> actions{
+        "forward","back","left","right","jump","use","crouch","switch","follow","restart","hint"
+    };
+    constexpr std::array reserved{SDL_SCANCODE_RETURN,SDL_SCANCODE_ESCAPE,SDL_SCANCODE_F9,
+        SDL_SCANCODE_F11,SDL_SCANCODE_UP,SDL_SCANCODE_DOWN,SDL_SCANCODE_LEFT,SDL_SCANCODE_RIGHT};
+    std::istringstream file(read_bounded(path,2048));
+    std::string row;
+    while (std::getline(file,row)) {
+        if (row.empty() || row.starts_with('#')) continue;
+        std::istringstream entry(row);
+        std::string action, key;
+        entry >> action >> std::quoted(key);
+        if (!entry || (entry >> std::ws, !entry.eof())) throw std::runtime_error("Malformed keyboard binding");
+        const auto found = std::ranges::find(actions,action);
+        if (found==actions.end()) throw std::runtime_error("Unknown binding action: " + action);
+        const auto index = static_cast<std::size_t>(found-actions.begin());
+        const auto code = SDL_GetScancodeFromName(key.c_str());
+        if (assigned[index] || code==SDL_SCANCODE_UNKNOWN || std::ranges::find(reserved,code)!=reserved.end()) {
+            throw std::runtime_error("Unavailable or repeated binding: " + key);
+        }
+        assigned[index] = true;
+        keys[index] = code;
+    }
+    for (auto key : keys) {
+        if (std::ranges::count(keys,key)!=1) throw std::runtime_error("Keyboard actions need distinct keys");
+    }
+    bindings_ = keys;
+}
+
+std::string Platform::binding_summary(bool solo) const {
+    const auto name = [&](Action action) { return std::string(SDL_GetScancodeName(bindings_[action])); };
+    const auto move = name(forward)+"/"+name(left)+"/"+name(back)+"/"+name(right);
+    return move+" MOVE   "+name(jump)+" JUMP   "+name(use)+" USE   "+
+           (solo ? name(swap)+" SWITCH   " : "")+name(hint)+" HINT   ESC PAUSE";
 }
 
 void Platform::set_fullscreen(bool enabled) const {

@@ -3,6 +3,8 @@
 #include "emberfall/replay.hpp"
 
 #include <charconv>
+#include <fstream>
+#include <sys/resource.h>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -14,8 +16,8 @@ namespace {
 enum class Screen { title, playing, pause, settings, chapters, next, finished };
 
 struct Options {
-    std::filesystem::path assets, shaders, profile, capture, replay, record, campaign_replay, screenshots;
-    unsigned frames{}, level{};
+    std::filesystem::path assets, shaders, profile, capture, replay, record, campaign_replay, screenshots, metrics;
+    unsigned frames{}, level{}, cycles{1};
     int width{1100}, height{700};
     bool validation{}, audio{true}, hosting{}, replay_fast{}, ui_check{}, network_monitor{};
     std::string address, key;
@@ -48,6 +50,8 @@ Options parse(int argc,char** argv) {
         else if (arg == "--replay") options.replay = value();
         else if (arg == "--campaign-replay") options.campaign_replay = value();
         else if (arg == "--screenshots") options.screenshots = value();
+        else if (arg == "--metrics") options.metrics = value();
+        else if (arg == "--campaign-cycles") options.cycles = positive(value());
         else if (arg == "--replay-fast") options.replay_fast = true;
         else if (arg == "--record") options.record = value();
         else if (arg == "--key") options.key = value();
@@ -89,8 +93,9 @@ Options parse(int argc,char** argv) {
         std::filesystem::exists(options.profile/"campaign.save") || std::filesystem::exists(options.profile/"settings.save"))) {
         throw std::runtime_error("Campaign replay requires an explicit fresh profile and exclusive solo playback");
     }
-    if (!options.screenshots.empty() && options.campaign_replay.empty()) {
-        throw std::runtime_error("Campaign screenshots require --campaign-replay");
+    if (options.cycles > 8 || (options.campaign_replay.empty() &&
+        (!options.screenshots.empty() || !options.metrics.empty() || options.cycles != 1))) {
+        throw std::runtime_error("Screenshots, metrics and up to eight cycles require campaign replay");
     }
     if ((!options.replay.empty() && (options.port || options.level || options.frames || !options.record.empty())) ||
         (options.replay_fast && options.replay.empty() && options.campaign_replay.empty()) || (!options.record.empty() && options.port && !options.hosting)) {
@@ -151,7 +156,7 @@ private:
     Progress progress_;
     Settings settings_;
     Screen screen_{Screen::title}, previous_{Screen::title};
-    unsigned cursor_{}, selected_{};
+    unsigned cursor_{}, selected_{}, cycle_{1};
     Vec3 eye_{}, focus_{};
     Command pending_{};
     double accumulator_{};
@@ -161,6 +166,7 @@ private:
     std::deque<Vec3> route_;
     std::uint64_t route_tick_{};
     std::optional<Replay> script_, recording_;
+    std::ofstream metrics_;
     std::size_t script_cursor_{};
     bool recording_done_{}, script_done_{}, capture_room_{};
     struct NetSample { float sent{}, received{}; };
@@ -182,8 +188,16 @@ Application::Application(const Options& options)
     : options_(options), platform_("The Lantern Reach",options.width,options.height,options.audio),
       renderer_(platform_.window(),options.shaders,options.validation), campaign_(options.assets,true) {
     monitor_ = options.network_monitor;
+    if (!options.metrics.empty()) {
+        if (std::filesystem::exists(options.metrics)) throw std::runtime_error("Metrics destination already exists");
+        metrics_.open(options.metrics);
+        if (!metrics_) throw std::runtime_error("Cannot open campaign metrics");
+        metrics_ << "cycle,map,frame,world_ticks,frame_ms,simulate_ms,gpu_ms,gpu_owned_bytes,peak_rss_bytes\n";
+    }
     if (options.level > campaign_.size()) throw std::runtime_error("Level outside this campaign");
     std::filesystem::create_directories(options.profile);
+    try { platform_.load_bindings(options.profile/"controls.txt"); }
+    catch (const std::exception& error) { note_ = error.what(); }
     try {
         settings_ = read_settings(options.profile/"settings.save");
     } catch (const std::exception& error) {
@@ -237,6 +251,7 @@ void Application::load(Progress progress, const SimulationState* snapshot) {
     renderer_.reset_history();
     effects_.clear();
     progress_ = progress;
+    note_time_ = 0;
     if (!options_.record.empty() && !recording_done_) recording_ = Replay{campaign_.revision(),progress,{},campaign_.level(progress.level).id,timing_assist};
     screen_ = Screen::playing;
     selected_ = network_ && !options_.hosting ? 1U : 0U;
@@ -539,7 +554,7 @@ void Application::load_campaign_tape() {
     load(progress_);
     const auto elapsed = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start);
     std::cout << "map=" << entry.id << " load_ms=" << elapsed.count() << '\n';
-    capture_room_ = true;
+    capture_room_ = cycle_==1;
 }
 
 void Application::save_tape() {
@@ -648,8 +663,7 @@ void Application::paint(Canvas& canvas) const {
             (network_->connected() ? "   /   CO-OP CONNECTED" : "   /   WAITING FOR PEER") :
             (follow_ ? "   /   COMPANION FOLLOWING" : selected_ ? "   /   EMBER HOLDING" : "   /   GLEAM HOLDING"));
         canvas.text(23,548,1.7f,status,selected_ ? cyan : amber);
-        canvas.wrapped(23,572,1.43f,network_ ? "WASD MOVE   SPACE JUMP   E USE   CTRL CROUCH   ESC PAUSE" :
-                       "WASD MOVE   SPACE JUMP   E USE   TAB SWITCH   H HINT   ESC PAUSE",muted);
+        canvas.wrapped(23,572,1.43f,platform_.binding_summary(!network_),muted);
         if (note_time_ > 0) {
             canvas.box(22,111,std::min(canvas.width()-44,370.0f),34,panel);
             canvas.wrapped(32,121,1.55f,note_.substr(0,120),cyan);
@@ -768,7 +782,9 @@ int Application::run() {
         }
         handle(platform_.input());
         if (quit_) break;
+        const auto simulation_start = SDL_GetTicksNS();
         if (!(capture_room_ && !options_.screenshots.empty())) simulate(elapsed);
+        const auto simulation_end = SDL_GetTicksNS();
         poll_network(now/1'000'000);
         audio_.update(settings_.volume);
         int width = 0, height = 0;
@@ -783,7 +799,7 @@ int Application::run() {
         if (capture_room_ && !options_.screenshots.empty()) {
             renderer_.capture_next(options_.screenshots/(campaign_.level(progress_.level).id+".ppm"));
         }
-        if (!options_.screenshots.empty() && script_done_ && progress_.complete) {
+        if (cycle_==1 && !options_.screenshots.empty() && script_done_ && progress_.complete) {
             renderer_.capture_next(options_.screenshots/"credits.ppm");
         }
         std::optional<Vec3> remote;
@@ -802,13 +818,31 @@ int Application::run() {
             peak_decals = std::max(peak_decals,renderer_.report().decals);
             ++drawn;
             capture_room_ = false;
+            if (metrics_.is_open()) {
+                const auto& gpu = renderer_.report();
+                rusage resources{};
+                if (getrusage(RUSAGE_SELF,&resources)!=0) throw std::runtime_error("Cannot sample resource usage");
+                const auto rss = static_cast<std::uint64_t>(resources.ru_maxrss);
+#ifdef __APPLE__
+                const auto rss_bytes = rss;
+#else
+                const auto rss_bytes = rss*1024;
+#endif
+                metrics_ << cycle_ << ',' << script_->level_id << ',' << drawn << ',' << world_->ticks() << ','
+                         << static_cast<double>(SDL_GetTicksNS()-now)*1e-6 << ','
+                         << static_cast<double>(simulation_end-simulation_start)*1e-6 << ',' << gpu.gpu_ms << ','
+                         << gpu.owned_bytes << ',' << rss_bytes << '\n';
+            }
             if (script_done_ && !options_.campaign_replay.empty()) {
                 if (!world_->completed()) throw std::runtime_error("Campaign tape ended before completion");
                 std::cout << "completed_map=" << script_->level_id << " ticks=" << script_cursor_
                           << " final_hash=" << world_->state_hash() << '\n';
                 if (progress_.complete) {
-                    std::cout << "credits=1\n";
-                    break;
+                    std::cout << "credits=1 cycle=" << cycle_ << '\n';
+                    if (cycle_==options_.cycles) break;
+                    ++cycle_;
+                    progress_ = {};
+                    checkpoint();
                 }
                 load_campaign_tape();
             }
@@ -817,6 +851,7 @@ int Application::run() {
         if (options_.frames && now > stop_at) throw std::runtime_error("Window diagnostic timed out");
     }
     save_tape();
+    if (metrics_.is_open() && !(metrics_ << std::flush)) throw std::runtime_error("Could not write campaign metrics");
     if (script_) {
         std::cout << "replay_ticks=" << script_cursor_ << " final_hash=" << world_->state_hash()
                   << " completed=" << world_->completed() << '\n';
@@ -845,7 +880,7 @@ int run_game(int argc,char** argv) {
                      "              [--frames N [--capture FILE.ppm]]\n"
                      "              [--host PORT | --join IPV4 PORT] --key SHARED_KEY [--network-monitor]\n"
                      "              [--record FILE | --replay FILE [--replay-fast]]\n"
-                     "              [--campaign-replay DIR --profile FRESH_DIRECTORY [--screenshots DIR] [--replay-fast]]\n"
+                     "              [--campaign-replay DIR --profile FRESH_DIRECTORY [--screenshots DIR] [--metrics FILE] [--campaign-cycles N] [--replay-fast]]\n"
                      "              [--ui-check --profile FRESH_DIRECTORY]\n";
         return 0;
     }
