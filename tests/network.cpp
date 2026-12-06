@@ -39,7 +39,7 @@ public:
         ++epoch_;
         host_->set_epoch(epoch_);
         order_ = jump_ = use_ = 0;
-        auto scene = campaign_.scene(level);
+        auto scene = *campaign_.scene(level);
         if (level == 0) {
             for (SceneId i=100; i<183; ++i) {
                 scene.nodes.emplace(i,Node{.id=i,.kind=Kind::crate,.name="Fragment exercise",
