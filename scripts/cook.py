@@ -138,8 +138,15 @@ def cook(source, target, tool):
             cache_key = digest(encode([recipe_hash, processor, lineage, [assets[item] for item in dep_names]]))
             path = target / output
             cached = cache.get(output, {})
-            if (isinstance(cached, dict) and cached.get("key") == cache_key and path.is_file()
-                    and not path.is_symlink() and cached.get("sha256") == digest(bounded(path))):
+            cache_hit = False
+            if (isinstance(cached, dict) and cached.get("key") == cache_key
+                    and path.is_file() and not path.is_symlink()):
+                try:
+                    cache_hit = cached.get("sha256") == digest(bounded(path))
+                except ValueError:
+                    # An oversized prior output is invalid cache, not an invalid source.
+                    pass
+            if cache_hit:
                 output_hash = cached["sha256"]
             else:
                 if kind == "scene":
