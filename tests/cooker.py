@@ -36,6 +36,14 @@ with tempfile.TemporaryDirectory(prefix="ember-cook-test-") as root:
     assert manifest["outputs"]["03-meridian.scene"]["mesh_dependencies"] == ["meridian-heliograph.mesh"]
     assert (first / "meridian-heliograph.mesh").read_bytes().startswith(b"EMBMSH03")
 
+    # An interrupted or external build can leave oversized output. Treat it as a miss.
+    damaged = first / "01-aperture.scene"
+    original_scene = damaged.read_bytes()
+    damaged.write_bytes(b"x" * 2_000_001)
+    assert cook(source, first) == [damaged.name]
+    assert damaged.read_bytes() == original_scene
+    assert (first / "manifest.json").read_bytes() == (second / "manifest.json").read_bytes()
+
     scene = source / "01-aperture.scene"
     initial = scene.read_text()
     scene.write_text(initial.replace("West iris tracer", "West iris trim"))
