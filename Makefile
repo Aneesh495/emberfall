@@ -9,6 +9,8 @@ doctor:
 build: bootstrap
 	cmake --build "$(BUILD)"
 test: build
+	@tests="$$(ctest --test-dir "$(BUILD)" --show-only=json-v1)" && \
+	  printf '%s\n' "$$tests" | python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["tests"] else "No tests were registered; check BUILD_TESTING.")'
 	ctest --test-dir "$(BUILD)" --output-on-failure
 
 PACKAGE_DIR ?= dist
