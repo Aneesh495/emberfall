@@ -128,6 +128,27 @@ int main(int argc,char** argv) {
         while (history.redo()) {}
         if (history.scene().nodes.at(1).position.x!=256.25f) throw std::runtime_error("Redo after history eviction");
     }
+    // A workshop drag moves both ends of a platform's world-space travel path.
+    Scene platform_scene{"Route translation","Play the moved platform",{}};
+    constexpr SceneId mover = 8;
+    platform_scene.nodes.emplace(mover,Node{.id=mover,.kind=Kind::platform,.name="Lift",
+        .position={10,2,0},.destination={12,2,0},.parameter=2});
+    SceneDocument platform_document(platform_scene);
+    const std::array moving_ids{mover};
+    platform_document.apply(shift_nodes(platform_document.scene(),moving_ids,{3,0,4}));
+    auto platform_play = platform_document.play();
+    for (int tick=0; tick<60; ++tick) platform_play->tick({});
+    const auto moved = platform_play->snapshot().devices.at(0);
+    if (length(moved.position-Vec3{15,2,4})>0.001f) {
+        throw std::runtime_error("Dragged platform did not reach its translated destination");
+    }
+    if (!platform_document.undo() ||
+        platform_document.scene().nodes.at(mover).destination!=Vec3{12,2,0} ||
+        !platform_document.redo() ||
+        platform_document.scene().nodes.at(mover).destination!=Vec3{15,2,4}) {
+        throw std::runtime_error("Undo/redo lost the platform destination");
+    }
+
     const auto good = read_bounded(leaf,4096);
     rejected = false;
     try { change_prefab(leaf,2,"size","0 0 0"); }

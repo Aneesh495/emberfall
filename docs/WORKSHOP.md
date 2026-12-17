@@ -1,6 +1,6 @@
 # Scene workshop
 
-Run `make editor SCENE=assets/levels/01-aperture.scene`. Use the left panel or click geometry to select a node. Shift-click extends the selection. Drag a selected object to translate it on X, or hold Y or Z while beginning the drag. G toggles 0.25 m snapping. WASD pans and the wheel zooms the viewport.
+Run `make editor SCENE=assets/levels/01-aperture.scene`. Use the left panel or click geometry to select a node. Shift-click extends the selection. Drag a selected object to translate it on X, or hold Y or Z while beginning the drag. Dragging a moving platform also translates its destination, preserving its travel path. G toggles 0.25 m snapping. WASD pans and the wheel zooms the viewport.
 
 Choose an inspector row and press Enter or double-click to enter a replacement value. Press N to add a block. For a door or mirror, set kind and link ID in one edit, for example `door 10`. Enter size and color through the numeric fields. Parent IDs are accepted for decorative nodes. The validator rejects cycles, unsupported bounds, and references to incompatible devices.
 

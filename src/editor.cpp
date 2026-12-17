@@ -316,6 +316,8 @@ std::vector<Edit> shift_nodes(const Scene& scene, std::span<const SceneId> ids, 
             local_delta = transform_point(*inverse,delta)-transform_point(*inverse,{});
         }
         updated.position += local_delta;
+        // Platform destinations are world-space waypoints, not local offsets.
+        if (node.kind == Kind::platform) updated.destination += delta;
         edits.push_back({node,std::move(updated)});
     }
     return edits;
