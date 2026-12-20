@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Extract one produced package and replay every level through its native frontend."""
+import argparse
 import hashlib
 import os
 from pathlib import Path
@@ -55,7 +56,12 @@ def coop(installed, profile, capture, env):
 
 
 def main():
-    archive, replays, capture = (Path(arg).resolve() for arg in sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("replays", type=Path)
+    parser.add_argument("capture", type=Path)
+    args = parser.parse_args()
+    archive, replays, capture = (arg.resolve() for arg in (args.archive, args.replays, args.capture))
     env = os.environ.copy()
     for name in ("DYLD_LIBRARY_PATH", "VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_LAYER_PATH", "SDL_VULKAN_LIBRARY"):
         env.pop(name, None)
