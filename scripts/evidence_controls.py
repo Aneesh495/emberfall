@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Mutate structurally valid evidence and invoke the shipped verifier as a subprocess."""
+import argparse
 import csv
 import hashlib
 import json
@@ -86,7 +87,13 @@ def corrupt(bundle):
 
 
 def main():
-    bundle, source, tool, output = map(Path, sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bundle", type=Path)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("tool", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    bundle, source, tool, output = args.bundle, args.source, args.tool, args.output
     verifier = source / "scripts/verify_evidence.py"
     controls = [
         ("replay_state", altered_replay, True, "Replay divergence at tick 41"),
