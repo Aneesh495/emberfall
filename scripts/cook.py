@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Cook a bounded catalog and publish canonical scenes plus their source lineage."""
+import sys
 import argparse
 import hashlib
 import json
@@ -190,8 +191,17 @@ def main():
     parser.add_argument("target", type=Path)
     parser.add_argument("tool", type=Path)
     args = parser.parse_args()
-    cook(args.source.resolve(), args.target.resolve(), args.tool.resolve())
+    try:
+        cook(args.source.resolve(), args.target.resolve(), args.tool.resolve())
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or "").strip() or f"exit {error.returncode}"
+        print(f"cook.py: {error.cmd[0]} failed: {detail}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, UnicodeError) as error:
+        print(f"cook.py: {error}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
