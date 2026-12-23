@@ -194,3 +194,20 @@ bad_bytes = bytearray(geometry)
 bad_bytes[skinned["bufferViews"][skinned["accessors"][attrs["JOINTS_0"]]["bufferView"]]["byteOffset"]] = 2
 check_rejection(skinned, "Skin joint index", bad_bytes)
 print("glTF skin import: joint remapping, authored inverse bind, normalized weights and stepped tracks")
+
+# An empty IDAT still starts the IDAT run. Ancillary data cannot split it.
+def png_with_chunks(chunks):
+    return (b"\x89PNG\r\n\x1a\n"
+            + png_chunk(b"IHDR", struct.pack(">2I5B", 64, 64, 8, 2, 0, 0, 0))
+            + b"".join(png_chunk(tag, payload) for tag, payload in chunks)
+            + png_chunk(b"IEND", b""))
+
+compressed = zlib.compress(raw)
+assert mod.texture_cook.decode_png(png_with_chunks([(b"IDAT", b""), (b"IDAT", compressed)])) == expected_rgba
+split = png_with_chunks([(b"IDAT", b""), (b"tEXt", b"Title\0Fixture"), (b"IDAT", compressed)])
+try:
+    mod.texture_cook.decode_png(split)
+except ValueError as error:
+    assert "IDAT chunks must be consecutive" in str(error)
+else:
+    raise AssertionError("Ancillary chunk split an empty initial IDAT")

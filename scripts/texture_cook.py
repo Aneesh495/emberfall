@@ -30,6 +30,7 @@ def decode_png(source):
     stride = 0
     compressed = bytearray()
     idat_closed = False
+    seen_idat = False
     ended = False
     while offset < len(source):
         check(len(source)-offset >= 12, "Truncated PNG chunk")
@@ -48,6 +49,7 @@ def decode_png(source):
             stride = SIZE * channels
         elif kind == b"IDAT":
             check(not idat_closed, "PNG IDAT chunks must be consecutive")
+            seen_idat = True
             compressed.extend(data)
         elif kind == b"IEND":
             check(not size and end == len(source), "Invalid PNG terminator")
@@ -55,7 +57,7 @@ def decode_png(source):
         else:
             check(kind[:1].islower() and kind not in (b"tRNS", b"acTL", b"fcTL", b"fdAT"),
                   "Unsupported PNG chunk")
-            idat_closed |= bool(compressed)
+            idat_closed |= seen_idat
         offset = end
 
     check(ended and stride and compressed, "PNG is missing pixels or IEND")
