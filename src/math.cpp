@@ -3,8 +3,15 @@
 namespace ember {
 
 Quat normalized(Quat q) {
-    const auto size = std::sqrt(q.x*q.x+q.y*q.y+q.z*q.z+q.w*q.w);
-    return size>1e-8f ? Quat{q.x/size,q.y/size,q.z/size,q.w/size} : Quat{};
+    if (!std::isfinite(q.x) || !std::isfinite(q.y) ||
+        !std::isfinite(q.z) || !std::isfinite(q.w)) return {};
+    const float scale = std::max({std::abs(q.x),std::abs(q.y),std::abs(q.z),std::abs(q.w)});
+    if (scale == 0) return {};
+    q = {q.x/scale,q.y/scale,q.z/scale,q.w/scale};
+    const float size = std::sqrt(q.x*q.x+q.y*q.y+q.z*q.z+q.w*q.w);
+    // Compare against the original near-zero threshold without forming
+    // the potentially unrepresentable unscaled norm.
+    return scale > 1e-8f/size ? Quat{q.x/size,q.y/size,q.z/size,q.w/size} : Quat{};
 }
 
 Quat operator*(Quat a,Quat b) {
