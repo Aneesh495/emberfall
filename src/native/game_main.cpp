@@ -3,6 +3,8 @@
 #include "emberfall/replay.hpp"
 
 #include <charconv>
+#include <fstream>
+#include <sys/resource.h>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -11,11 +13,11 @@
 namespace ember::native {
 namespace {
 
-enum class Screen { title, playing, pause, settings, next, finished };
+enum class Screen { title, playing, pause, settings, chapters, next, finished };
 
 struct Options {
-    std::filesystem::path assets, shaders, profile, capture, replay, record;
-    unsigned frames{}, level{};
+    std::filesystem::path assets, shaders, profile, capture, replay, record, campaign_replay, screenshots, metrics;
+    unsigned frames{}, level{}, cycles{1};
     int width{1100}, height{700};
     bool validation{}, audio{true}, hosting{}, replay_fast{}, ui_check{}, network_monitor{};
     std::string address, key;
@@ -46,6 +48,10 @@ Options parse(int argc,char** argv) {
         else if (arg == "--frames") options.frames = positive(value());
         else if (arg == "--level") options.level = positive(value());
         else if (arg == "--replay") options.replay = value();
+        else if (arg == "--campaign-replay") options.campaign_replay = value();
+        else if (arg == "--screenshots") options.screenshots = value();
+        else if (arg == "--metrics") options.metrics = value();
+        else if (arg == "--campaign-cycles") options.cycles = positive(value());
         else if (arg == "--replay-fast") options.replay_fast = true;
         else if (arg == "--record") options.record = value();
         else if (arg == "--key") options.key = value();
@@ -79,11 +85,20 @@ Options parse(int argc,char** argv) {
         }
         if (!options.frames) options.frames = 50;
     }
-    if (options.level > Campaign::level_count || options.frames > 10000 || (!options.capture.empty() && !options.frames && options.replay.empty())) {
+    if (options.level > Campaign::level_limit || options.frames > 10000 || (!options.capture.empty() && !options.frames && options.replay.empty())) {
         throw std::runtime_error("Level or capture frame outside bounds");
     }
+    if (!options.campaign_replay.empty() && (options.profile.empty() || options.level || options.port ||
+        options.frames || options.ui_check || !options.replay.empty() || !options.record.empty() ||
+        std::filesystem::exists(options.profile/"campaign.save") || std::filesystem::exists(options.profile/"settings.save"))) {
+        throw std::runtime_error("Campaign replay requires an explicit fresh profile and exclusive solo playback");
+    }
+    if (options.cycles > 8 || (options.campaign_replay.empty() &&
+        (!options.screenshots.empty() || !options.metrics.empty() || options.cycles != 1))) {
+        throw std::runtime_error("Screenshots, metrics and up to eight cycles require campaign replay");
+    }
     if ((!options.replay.empty() && (options.port || options.level || options.frames || !options.record.empty())) ||
-        (options.replay_fast && options.replay.empty()) || (!options.record.empty() && options.port && !options.hosting)) {
+        (options.replay_fast && options.replay.empty() && options.campaign_replay.empty()) || (!options.record.empty() && options.port && !options.hosting)) {
         throw std::runtime_error("Replay arguments conflict with level, frame or network options");
     }
     if (!options.record.empty() && std::filesystem::exists(options.record)) {
@@ -114,6 +129,7 @@ private:
     void handle(Input input);
     void simulate(double elapsed);
     void save_tape();
+    void load_campaign_tape();
     void finish_level();
     Command companion();
     void trigger(GameEvent event);
@@ -121,7 +137,9 @@ private:
     void paint_network(Canvas& canvas) const;
     void client_input(Command command);
     void accept(net::ServerFrame frame,std::uint64_t now);
-    void load(Progress progress);
+    void load(Progress progress, const SimulationState* snapshot = nullptr);
+    void load_from_menu(Progress progress);
+    void restart();
     void checkpoint();
     void persist();
     void paint(Canvas& canvas) const;
@@ -134,10 +152,11 @@ private:
     Renderer renderer_;
     Campaign campaign_;
     std::unique_ptr<Game> world_;
+    std::shared_ptr<const Scene> world_scene_;
     Progress progress_;
     Settings settings_;
     Screen screen_{Screen::title}, previous_{Screen::title};
-    unsigned cursor_{}, selected_{};
+    unsigned cursor_{}, selected_{}, cycle_{1};
     Vec3 eye_{}, focus_{};
     Command pending_{};
     double accumulator_{};
@@ -147,8 +166,9 @@ private:
     std::deque<Vec3> route_;
     std::uint64_t route_tick_{};
     std::optional<Replay> script_, recording_;
+    std::ofstream metrics_;
     std::size_t script_cursor_{};
-    bool recording_done_{}, script_done_{};
+    bool recording_done_{}, script_done_{}, capture_room_{};
     struct NetSample { float sent{}, received{}; };
     std::unique_ptr<net::Session> network_;
     Effects effects_;
@@ -168,7 +188,16 @@ Application::Application(const Options& options)
     : options_(options), platform_("The Lantern Reach",options.width,options.height,options.audio),
       renderer_(platform_.window(),options.shaders,options.validation), campaign_(options.assets,true) {
     monitor_ = options.network_monitor;
+    if (!options.metrics.empty()) {
+        if (std::filesystem::exists(options.metrics)) throw std::runtime_error("Metrics destination already exists");
+        metrics_.open(options.metrics);
+        if (!metrics_) throw std::runtime_error("Cannot open campaign metrics");
+        metrics_ << "cycle,map,frame,world_ticks,frame_ms,simulate_ms,gpu_ms,gpu_owned_bytes,peak_rss_bytes\n";
+    }
+    if (options.level > campaign_.size()) throw std::runtime_error("Level outside this campaign");
     std::filesystem::create_directories(options.profile);
+    try { platform_.load_bindings(options.profile/"controls.txt"); }
+    catch (const std::exception& error) { note_ = error.what(); }
     try {
         settings_ = read_settings(options.profile/"settings.save");
     } catch (const std::exception& error) {
@@ -182,13 +211,14 @@ Application::Application(const Options& options)
     note_time_ = note_.empty() ? 0 : 12;
     platform_.set_fullscreen(settings_.fullscreen);
     world_ = campaign_.load({});
+    world_scene_ = campaign_.scene(0);
     eye_ = {5,11,16};
     focus_ = {0,0,0};
     if (options.port) {
         const auto key = fingerprint(options.key);
         if (options.hosting) {
             network_ = net::Session::host(options.port,key,campaign_.revision());
-            if (progress_.complete) progress_ = {};
+            if (progress_.complete) progress_.complete = false;
             load(options.level ? Progress{options.level-1,0,false} : progress_);
         } else {
             network_ = net::Session::join(options.address,options.port,key,campaign_.revision());
@@ -197,25 +227,32 @@ Application::Application(const Options& options)
             note_time_ = 5;
         }
         std::cout << "network=" << (options.hosting ? "host" : "client") << " port=" << network_->port() << std::endl;
+    } else if (!options.campaign_replay.empty()) {
+        if (!options.screenshots.empty()) std::filesystem::create_directories(options.screenshots);
+        load_campaign_tape();
     } else if (!options.replay.empty()) {
         script_ = read_replay(options.replay);
-        if (script_->revision != campaign_.revision()) throw std::runtime_error("Replay campaign revision mismatch");
-        load(script_->start);
+        load(replay_start(campaign_,*script_));
     } else if (options.level) load({options.level-1,0,false});
     std::cout << renderer_.adapter() << " audio=" << (audio_.enabled() ? "ready" : "unavailable") << '\n';
 }
 
-void Application::load(Progress progress) {
+void Application::load(Progress progress, const SimulationState* snapshot) {
     if (progress.complete) {
         screen_ = Screen::finished;
         return;
     }
+    const bool timing_assist = script_ ? script_->timing_assist : !network_ && settings_.timing_assist;
+    auto next = campaign_.load(progress,timing_assist);
+    if (snapshot) next->apply_snapshot(*snapshot);
     if (recording_ && !recording_->ticks.empty()) save_tape();
-    world_ = campaign_.load(progress);
+    world_scene_ = campaign_.scene(progress.level);
+    world_ = std::move(next);
     renderer_.reset_history();
     effects_.clear();
     progress_ = progress;
-    if (!options_.record.empty() && !recording_done_) recording_ = Replay{campaign_.revision(),progress,{}};
+    note_time_ = 0;
+    if (!options_.record.empty() && !recording_done_) recording_ = Replay{campaign_.revision(),progress,{},campaign_.level(progress.level).id,timing_assist};
     screen_ = Screen::playing;
     selected_ = network_ && !options_.hosting ? 1U : 0U;
     if (network_ && options_.hosting) {
@@ -234,8 +271,19 @@ void Application::load(Progress progress) {
     route_tick_ = 0;
 }
 
+void Application::load_from_menu(Progress progress) {
+    try { load(progress); }
+    catch (const std::exception& error) { note_ = error.what(); note_time_ = 8; }
+}
+
+void Application::restart() {
+    auto progress = progress_;
+    progress.checkpoint = world_->checkpoint();
+    load_from_menu(progress);
+}
+
 void Application::checkpoint() {
-    if (script_ || (network_ && !options_.hosting)) return;
+    if ((script_ && options_.campaign_replay.empty()) || options_.level || (network_ && !options_.hosting)) return;
     try {
         campaign_.save_progress(options_.profile/"campaign.save",progress_);
     } catch (const std::exception& error) {
@@ -286,8 +334,12 @@ void Application::handle(Input input) {
             note_time_ = 2;
         }
         if (input.restart && (!network_ || options_.hosting)) {
-            load({progress_.level,world_->checkpoint(),false});
+            restart();
             return;
+        }
+        if (input.hint) {
+            note_ = campaign_.level(progress_.level).hint;
+            note_time_ = 7;
         }
         pending_.move = input.movement;
         pending_.crouch = input.crouch;
@@ -296,7 +348,7 @@ void Application::handle(Input input) {
         return;
     }
     if (screen_ == Screen::next) {
-        if (input.enter && (!network_ || options_.hosting)) load(progress_);
+        if (input.enter && (!network_ || options_.hosting)) load_from_menu(progress_);
         if (input.pause && (!network_ || options_.hosting)) { screen_ = Screen::title; cursor_ = 0; }
         return;
     }
@@ -304,7 +356,14 @@ void Application::handle(Input input) {
         if (input.enter || input.pause) { screen_ = Screen::title; cursor_ = 0; }
         return;
     }
-    const unsigned count = screen_ == Screen::settings ? 6U : 4U;
+    if (screen_ == Screen::chapters) {
+        if (input.pause) { screen_ = Screen::title; cursor_ = 0; return; }
+        if (input.left || input.up) cursor_ = cursor_ ? cursor_-1 : progress_.unlocked;
+        if (input.right || input.down) cursor_ = (cursor_+1)%(progress_.unlocked+1);
+        if (input.enter) load_from_menu({cursor_,0,false,progress_.unlocked});
+        return;
+    }
+    const unsigned count = screen_ == Screen::settings ? 7U : screen_ == Screen::title ? 5U : 4U;
     if (input.up) cursor_ = (cursor_+count-1)%count;
     if (input.down) cursor_ = (cursor_+1)%count;
     if (screen_ == Screen::settings) {
@@ -322,7 +381,8 @@ void Application::handle(Input input) {
                 settings_.fullscreen = !settings_.fullscreen;
                 platform_.set_fullscreen(settings_.fullscreen);
                 break;
-            case 5:
+            case 5: settings_.timing_assist = !settings_.timing_assist; break;
+            case 6:
                 if (input.enter) { screen_ = previous_; cursor_ = 0; }
                 break;
             }
@@ -330,13 +390,14 @@ void Application::handle(Input input) {
         }
         if (input.pause) { screen_ = previous_; cursor_ = 0; }
     } else if (screen_ == Screen::title && input.enter) {
-        if (cursor_ == 0) load(progress_);
-        if (cursor_ == 1) { load({}); checkpoint(); }
+        if (cursor_ == 0) load_from_menu(progress_);
+        if (cursor_ == 1) { load_from_menu({0,0,false,progress_.unlocked}); if (screen_==Screen::playing) checkpoint(); }
         if (cursor_ == 2) { previous_ = screen_; screen_ = Screen::settings; cursor_ = 0; }
-        if (cursor_ == 3) quit_ = true;
+        if (cursor_ == 3) { screen_ = Screen::chapters; cursor_ = progress_.level; }
+        if (cursor_ == 4) quit_ = true;
     } else if (screen_ == Screen::pause) {
         if (input.pause || (input.enter && cursor_ == 0)) screen_ = Screen::playing;
-        else if (input.enter && cursor_ == 1 && (!network_ || options_.hosting)) load({progress_.level,world_->checkpoint(),false});
+        else if (input.enter && cursor_ == 1 && (!network_ || options_.hosting)) restart();
         else if (input.enter && cursor_ == 2) { previous_ = screen_; screen_ = Screen::settings; cursor_ = 0; }
         else if (input.enter && cursor_ == 3) { if (network_) quit_ = true; else screen_ = Screen::title; cursor_ = 0; }
     }
@@ -344,9 +405,9 @@ void Application::handle(Input input) {
 
 void Application::trigger(GameEvent event) {
     Vec3 origin = world_->player(selected_).body.feet;
-    const auto& scene = campaign_.scene(progress_.level);
-    effects_.add(event,scene,origin,world_->ticks());
-    const auto& nodes = scene.nodes;
+    const auto& scene = world_scene_;
+    effects_.add(event,*scene,origin,world_->ticks());
+    const auto& nodes = scene->nodes;
     if (const auto found = nodes.find(event.subject); found != nodes.end()) origin = found->second.position;
     const auto offset = origin - world_->player(selected_).body.feet;
     audio_.cue(event.signal,std::clamp(offset.x/8,-1.0f,1.0f),1/(1+length(offset)*0.12f));
@@ -379,17 +440,18 @@ void Application::client_input(Command command) {
 void Application::accept(net::ServerFrame frame,std::uint64_t now) {
     const bool transitioned = frame.epoch != epoch_;
     if (epoch_ && transitioned && !net::newer(frame.epoch,epoch_)) return;
-    if (!transitioned && frame.simulation.ticks < last_server_tick_) return;
+    if (!transitioned && (frame.level != network_level_ || frame.simulation.ticks < last_server_tick_)) return;
+    const auto previous_checkpoint = transitioned ? SceneId{} : progress_.checkpoint;
     if (transitioned) {
-        load({frame.level,0,false});
+        load({frame.level,0,false,frame.level},&frame.simulation);
+        network_level_ = frame.level;
         epoch_ = frame.epoch;
         net_order_ = net_jump_ = net_use_ = 0;
         history_.clear();
         if (note_=="Waiting for host") note_time_ = 0;
     }
-    const auto previous_checkpoint = progress_.checkpoint;
     const auto predicted = world_->player(1).body.feet;
-    world_->apply_snapshot(frame.simulation);
+    if (!transitioned) world_->apply_snapshot(frame.simulation);
     last_server_tick_ = frame.simulation.ticks;
     remote_before_ = transitioned ? frame.simulation.players[0].body.feet : remote_after_;
     remote_after_ = frame.simulation.players[0].body.feet;
@@ -409,11 +471,10 @@ void Application::accept(net::ServerFrame frame,std::uint64_t now) {
         trigger({Signal::checkpoint,frame.simulation.checkpoint});
     }
     if (frame.simulation.completed && screen_ != Screen::next && screen_ != Screen::finished) {
-        effects_.add({Signal::exit,0},campaign_.scene(frame.level),world_->player(1).body.feet,world_->ticks());
+        effects_.add({Signal::exit,0},*world_scene_,world_->player(1).body.feet,world_->ticks());
         audio_.cue(Signal::exit);
-        const bool final = frame.level+1 == Campaign::level_count;
-        progress_ = {final ? frame.level : frame.level+1,0,final};
-        screen_ = final ? Screen::finished : Screen::next;
+        progress_ = campaign_.advance(progress_,*world_);
+        screen_ = progress_.complete ? Screen::finished : Screen::next;
     }
 }
 
@@ -480,6 +541,22 @@ void Application::paint_network(Canvas& canvas) const {
     canvas.text(x+95,y+136,0.97f,"PEAK "+std::to_string(static_cast<unsigned>(peak))+" PACKETS/S",muted);
 }
 
+void Application::load_campaign_tape() {
+    const auto& entry = campaign_.level(progress_.level);
+    auto tape = read_replay(options_.campaign_replay/(entry.id+".replay"));
+    if (tape.level_id!=entry.id || tape.start.checkpoint || tape.revision!=campaign_.revision()) {
+        throw std::runtime_error("Campaign replay identity or entry checkpoint mismatch: "+entry.id);
+    }
+    script_ = std::move(tape);
+    script_cursor_ = 0;
+    script_done_ = false;
+    const auto start = std::chrono::steady_clock::now();
+    load(progress_);
+    const auto elapsed = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start);
+    std::cout << "map=" << entry.id << " load_ms=" << elapsed.count() << '\n';
+    capture_room_ = cycle_==1;
+}
+
 void Application::save_tape() {
     if (!recording_ || recording_->ticks.empty()) return;
     write_replay(options_.record,*recording_);
@@ -488,11 +565,10 @@ void Application::save_tape() {
 }
 
 void Application::finish_level() {
-    const bool final = progress_.level+1 == Campaign::level_count;
-    progress_ = {final ? progress_.level : progress_.level+1,0,final};
+    progress_ = campaign_.advance(progress_,*world_);
     checkpoint();
     save_tape();
-    screen_ = final ? Screen::finished : Screen::next;
+    screen_ = progress_.complete ? Screen::finished : Screen::next;
 }
 
 Command Application::companion() {
@@ -521,7 +597,9 @@ void Application::simulate(double elapsed) {
     if (screen_ != Screen::playing) return;
     const auto cap = static_cast<double>(Game::timestep)*5;
     accumulator_ = std::min(accumulator_+elapsed,cap);
-    if (script_ && options_.replay_fast) accumulator_ = 4*static_cast<double>(Game::timestep);
+    if (script_ && options_.replay_fast) {
+        accumulator_ = (options_.campaign_replay.empty() ? 4 : 16)*static_cast<double>(Game::timestep);
+    }
     while (accumulator_ >= Game::timestep && screen_ == Screen::playing) {
         effects_.update(Game::timestep);
         std::array<Command,2> pair{};
@@ -576,17 +654,16 @@ void Application::paint(Canvas& canvas) const {
     if (screen_ == Screen::playing) {
         canvas.box(0,0,canvas.width(),95,panel);
         canvas.box(0,94,canvas.width(),1,Color{0.12f,0.33f,0.37f});
-        const auto& scene = campaign_.scene(progress_.level);
-        canvas.text(23,15,2.8f,scene.title,white);
-        canvas.wrapped(23,50,1.75f,scene.objective,white);
+        const auto& scene = world_scene_;
+        canvas.text(23,15,2.8f,scene->title,white);
+        canvas.wrapped(23,50,1.75f,scene->objective,white);
         canvas.box(0,538,canvas.width(),62,panel);
         const auto player_label = selected_ ? "GLEAM" : "EMBER";
         const auto status = std::string(player_label) + (network_ ?
             (network_->connected() ? "   /   CO-OP CONNECTED" : "   /   WAITING FOR PEER") :
             (follow_ ? "   /   COMPANION FOLLOWING" : selected_ ? "   /   EMBER HOLDING" : "   /   GLEAM HOLDING"));
         canvas.text(23,548,1.7f,status,selected_ ? cyan : amber);
-        canvas.wrapped(23,572,1.43f,network_ ? "WASD MOVE   SPACE JUMP   E USE   CTRL CROUCH   ESC PAUSE" :
-                       "WASD MOVE   SPACE JUMP   E USE   TAB SWITCH   F FOLLOW   ESC PAUSE",muted);
+        canvas.wrapped(23,572,1.43f,platform_.binding_summary(!network_),muted);
         if (note_time_ > 0) {
             canvas.box(22,111,std::min(canvas.width()-44,370.0f),34,panel);
             canvas.wrapped(32,121,1.55f,note_.substr(0,120),cyan);
@@ -601,9 +678,9 @@ void Application::paint(Canvas& canvas) const {
         const auto title_size = std::min(4.0f,(panel_width-36)/102);
         canvas.text(32,106,title_size,"THE LANTERN REACH",white);
         canvas.wrapped(32,156,1.6f,"Two explorers. One dark observatory.",muted,panel_width-36);
-        constexpr std::array<std::string_view,4> rows{"Continue","New expedition","Settings","Quit"};
+        constexpr std::array<std::string_view,5> rows{"Continue","New expedition","Settings","Chapter select","Quit"};
         menu(canvas,215,rows);
-        canvas.wrapped(32,418,1.5f,"Walk and jump between platforms. Switch explorers to leave one on a relay.",white,panel_width-36);
+        canvas.wrapped(32,425,1.5f,"Walk and jump between platforms. Switch explorers to leave one on a relay.",white,panel_width-36);
         canvas.wrapped(32,471,1.35f,"ARROWS OR D-PAD    ENTER OR A",muted);
         if (note_time_ > 0) canvas.wrapped(32,500,1.35f,note_.substr(0,120),amber,panel_width-36);
     } else if (screen_ == Screen::pause) {
@@ -618,15 +695,23 @@ void Application::paint(Canvas& canvas) const {
         const auto edges = std::string("Edge filter ") + on(settings_.antialias);
         const auto contrast = std::string("High contrast ") + on(settings_.high_contrast);
         const auto fullscreen = std::string("Fullscreen ") + on(settings_.fullscreen);
-        const std::array<std::string_view,6> rows{volume,exposure,edges,contrast,fullscreen,"Back"};
-        menu(canvas,180,rows);
-        canvas.wrapped(32,462,1.45f,"LEFT / RIGHT TO ADJUST",muted);
+        const auto timing = std::string("Solo timing assist ") + on(settings_.timing_assist);
+        const std::array<std::string_view,7> rows{volume,exposure,edges,contrast,fullscreen,timing,"Back"};
+        menu(canvas,162,rows);
+        canvas.wrapped(32,477,1.45f,"LEFT / RIGHT TO ADJUST",muted);
+    } else if (screen_ == Screen::chapters) {
+        const auto& entry = campaign_.level(cursor_);
+        canvas.text(32,106,3,"CHAPTER SELECT",white);
+        canvas.text(32,163,1.7f,"DISTRICT "+std::to_string(entry.district),cyan);
+        canvas.wrapped(32,202,2,entry.title,white,panel_width-36);
+        canvas.wrapped(32,254,1.4f,"ARROWS TO BROWSE   ENTER TO PLAY   ESC TO GO BACK",muted,panel_width-36);
     } else {
         const bool finished = screen_ == Screen::finished;
         canvas.text(32,106,3.0f,finished ? "OBSERVATORY RELIT" : "ROUTE OPENED",white);
         canvas.wrapped(32,175,1.7f,finished ? "The beacon is lit. The night crew can find its way home." :
-            campaign_.scene(progress_.level).title,cyan,panel_width-36);
-        canvas.wrapped(32,245,1.5f,finished ? "ENTER TO RETURN TO TITLE" : network_ && !options_.hosting ? "WAITING FOR HOST" : "ENTER TO CONTINUE",white);
+            campaign_.level(progress_.level).title,cyan,panel_width-36);
+        if (finished) canvas.wrapped(32,219,1.4f,"THE LANTERN REACH  /  AN EMBERFALL GAME",muted,panel_width-36);
+        canvas.wrapped(32,255,1.5f,finished ? "ENTER TO RETURN TO TITLE" : network_ && !options_.hosting ? "WAITING FOR HOST" : "ENTER TO CONTINUE",white);
     }
 }
 
@@ -697,7 +782,9 @@ int Application::run() {
         }
         handle(platform_.input());
         if (quit_) break;
-        simulate(elapsed);
+        const auto simulation_start = SDL_GetTicksNS();
+        if (!(capture_room_ && !options_.screenshots.empty())) simulate(elapsed);
+        const auto simulation_end = SDL_GetTicksNS();
         poll_network(now/1'000'000);
         audio_.update(settings_.volume);
         int width = 0, height = 0;
@@ -708,6 +795,12 @@ int Application::run() {
         if (monitor_) paint_network(canvas);
         if (((options_.frames && drawn+1 == options_.frames) || script_done_) && !options_.capture.empty()) {
             renderer_.capture_next(options_.capture);
+        }
+        if (capture_room_ && !options_.screenshots.empty()) {
+            renderer_.capture_next(options_.screenshots/(campaign_.level(progress_.level).id+".ppm"));
+        }
+        if (cycle_==1 && !options_.screenshots.empty() && script_done_ && progress_.complete) {
+            renderer_.capture_next(options_.screenshots/"credits.ppm");
         }
         std::optional<Vec3> remote;
         if (network_ && !options_.hosting && epoch_) {
@@ -724,11 +817,41 @@ int Application::run() {
             peak_particles = std::max(peak_particles,renderer_.report().particles);
             peak_decals = std::max(peak_decals,renderer_.report().decals);
             ++drawn;
+            capture_room_ = false;
+            if (metrics_.is_open()) {
+                const auto& gpu = renderer_.report();
+                rusage resources{};
+                if (getrusage(RUSAGE_SELF,&resources)!=0) throw std::runtime_error("Cannot sample resource usage");
+                const auto rss = static_cast<std::uint64_t>(resources.ru_maxrss);
+#ifdef __APPLE__
+                const auto rss_bytes = rss;
+#else
+                const auto rss_bytes = rss*1024;
+#endif
+                metrics_ << cycle_ << ',' << script_->level_id << ',' << drawn << ',' << world_->ticks() << ','
+                         << static_cast<double>(SDL_GetTicksNS()-now)*1e-6 << ','
+                         << static_cast<double>(simulation_end-simulation_start)*1e-6 << ',' << gpu.gpu_ms << ','
+                         << gpu.owned_bytes << ',' << rss_bytes << '\n';
+            }
+            if (script_done_ && !options_.campaign_replay.empty()) {
+                if (!world_->completed()) throw std::runtime_error("Campaign tape ended before completion");
+                std::cout << "completed_map=" << script_->level_id << " ticks=" << script_cursor_
+                          << " final_hash=" << world_->state_hash() << '\n';
+                if (progress_.complete) {
+                    std::cout << "credits=1 cycle=" << cycle_ << '\n';
+                    if (cycle_==options_.cycles) break;
+                    ++cycle_;
+                    progress_ = {};
+                    checkpoint();
+                }
+                load_campaign_tape();
+            }
             if ((options_.frames && drawn == options_.frames) || script_done_) break;
         } else SDL_Delay(10);
         if (options_.frames && now > stop_at) throw std::runtime_error("Window diagnostic timed out");
     }
     save_tape();
+    if (metrics_.is_open() && !(metrics_ << std::flush)) throw std::runtime_error("Could not write campaign metrics");
     if (script_) {
         std::cout << "replay_ticks=" << script_cursor_ << " final_hash=" << world_->state_hash()
                   << " completed=" << world_->completed() << '\n';
@@ -745,7 +868,7 @@ int Application::run() {
                   << " connected=" << network_->connected() << " peer_seen=" << peer_seen_
                   << " accepted_snapshots=" << accepted_snapshots_ << " acknowledged_input=" << applied_input_ << '\n';
     }
-    return (!options_.frames || drawn == options_.frames) && (!script_ || script_done_) && renderer_.validation_errors() == 0 ? 0 : 1;
+    return (!options_.frames || drawn == options_.frames) && (!script_ || (script_done_ && (options_.campaign_replay.empty() || progress_.complete))) && renderer_.validation_errors() == 0 ? 0 : 1;
 }
 
 }
@@ -753,10 +876,11 @@ int Application::run() {
 int run_game(int argc,char** argv) {
     if (argc==2 && std::string_view(argv[1]) == "--help") {
         std::cout << "lantern-reach [--assets DIR] [--shaders DIR] [--profile DIR] [--validate]\n"
-                     "              [--size WIDTHxHEIGHT] [--no-audio] [--level 1..3]\n"
+                     "              [--size WIDTHxHEIGHT] [--no-audio] [--level NUMBER]\n"
                      "              [--frames N [--capture FILE.ppm]]\n"
                      "              [--host PORT | --join IPV4 PORT] --key SHARED_KEY [--network-monitor]\n"
                      "              [--record FILE | --replay FILE [--replay-fast]]\n"
+                     "              [--campaign-replay DIR --profile FRESH_DIRECTORY [--screenshots DIR] [--metrics FILE] [--campaign-cycles N] [--replay-fast]]\n"
                      "              [--ui-check --profile FRESH_DIRECTORY]\n";
         return 0;
     }

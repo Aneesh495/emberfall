@@ -47,3 +47,16 @@ The UDP host publishes complete quantized states. Partial or old snapshots can b
 ## 12. Keep diagnostic evidence separate from full acceptance
 
 The verifier checks required samples against an expected source checkout and replays exact tick data. The Apple M2 pilot measures a portability graph and cannot certify the Linux hardware gate. A release requires a separately verified full campaign.
+
+
+## Campaign identity and progress
+
+A campaign index orders stable level IDs and titles. Version 3 progress uses a stable active ID and highest unlock ID. It binds a checkpoint to a canonical scene hash. Version 1 and 2 use the exact old opening revision and migrate a completed opening to Counterbalance.
+
+## Checkpoints restore declared state
+
+A new map's shared beacon requires the two explorers and a powered entry latch. Its authored latch references name the only persisted mechanisms. Cargo, levers, timers and moving decks reset to their starting state. It keeps checkpoint reloads independent of transient motion and old network packets.
+
+## Circuit and transport boundaries
+
+Inputs address earlier IDs, giving the cooker a bounded acyclic graph and the runtime a single ordered evaluation. Dynamic devices share the existing authoritative frame, including ride support, relay timers, latch state and completion. Every level transition creates a new host epoch. A same-epoch frame for another map is ignored, and an invalid candidate scene is rejected before replacing the current world.

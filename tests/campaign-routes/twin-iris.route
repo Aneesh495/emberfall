@@ -1,0 +1,35 @@
+# timer
+walk 0 0.3 5.15
+walk 1 3.7 5.15
+wait 37
+active 13
+walk 0 1.67 3.39
+walk 0 1.67 0.82
+walk 1 2.33 3.39
+walk 1 2.33 0.82
+# invert
+walk 0 -2.2 -4.1
+use 0 1
+wait 10
+inactive 25
+walk 1 2.2 -4.1
+use 1 1
+wait 37
+active 28
+walk 0 -0.33 -6.36
+walk 0 -0.33 -8.93
+walk 1 0.33 -6.36
+walk 1 0.33 -8.93
+# timer
+walk 0 -3.7 -14.35
+walk 1 -0.3 -14.35
+wait 37
+active 45
+walk 0 -2.33 -16.11
+walk 0 -2.33 -18.68
+walk 1 -1.67 -16.11
+walk 1 -1.67 -18.68
+walk 0 -2.35 -19.87
+walk 1 -1.65 -19.87
+wait 4
+complete

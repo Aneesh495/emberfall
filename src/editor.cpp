@@ -269,6 +269,7 @@ std::vector<Edit> instantiate_prefab(const Scene& prefab, SceneId first, Vec3 of
         if (node.parent) instance.parent = mapping.at(node.parent);
         else instance.position += offset;
         if (node.link) instance.link = mapping.at(node.link);
+        for (auto& input : instance.inputs) if (input) input = mapping.at(input);
         if (node.kind == Kind::platform) instance.destination += offset;
         added.push_back({{},std::move(instance)});
     }

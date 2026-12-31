@@ -1,0 +1,31 @@
+# pair
+walk 0 -1.7 5.65
+walk 1 1.7 5.65
+wait 37
+active 11
+walk 0 -0.33 3.89
+walk 0 -0.33 1.32
+walk 1 0.33 3.89
+walk 1 0.33 1.32
+# timer
+walk 0 0.3 -3.6
+walk 1 3.7 -3.6
+wait 37
+active 29
+walk 0 1.67 -5.36
+walk 0 1.67 -7.93
+walk 1 2.33 -5.36
+walk 1 2.33 -7.93
+# lift
+walk 0 -2.48 -11.8
+walk 0 -2.48 -13.35
+walk 1 -1.52 -11.8
+walk 1 -1.52 -13.35
+wait 146
+active 43
+walk 0 -2.48 -16.3
+walk 1 -1.52 -16.3
+walk 0 -2.35 -17.45
+walk 1 -1.65 -17.45
+wait 4
+complete

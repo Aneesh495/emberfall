@@ -1,0 +1,50 @@
+# lever
+walk 0 -0.2 6.15
+use 0 1
+walk 1 4.2 6.15
+use 1 1
+wait 37
+active 9
+walk 0 1.67 3.89
+walk 0 1.67 1.32
+walk 1 2.33 3.89
+walk 1 2.33 1.32
+# shutter
+walk 1 0.2 -2.4
+wait 38
+walk 0 -3.55 -3.15
+use 0 1
+wait 37
+active 27
+walk 0 -2.33 -5.36
+walk 0 -2.33 -7.93
+walk 1 -1.67 -5.36
+walk 1 -1.67 -7.93
+# fork
+walk 0 -4.3 -10.15
+walk 1 4.3 -10.15
+walk 0 -4.3 -12.35
+use 0 1
+walk 1 4.3 -12.35
+use 1 1
+wait 37
+active 41
+walk 0 -0.33 -14.61
+walk 0 -0.33 -17.18
+walk 1 0.33 -14.61
+walk 1 0.33 -17.18
+# beam
+walk 1 -0.2 -20.9
+wait 38
+walk 0 3.55 -21.65
+use 0 1
+wait 37
+active 57
+walk 0 1.67 -23.86
+walk 0 1.67 -26.43
+walk 1 2.33 -23.86
+walk 1 2.33 -26.43
+walk 0 1.65 -27.62
+walk 1 2.35 -27.62
+wait 4
+complete

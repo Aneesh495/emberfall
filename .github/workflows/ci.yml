@@ -31,6 +31,13 @@ jobs:
           make acceptance PROFILE=cpu-diagnostic RUN_ID=linux-ci
           make verify EVIDENCE=evidence/linux-ci
           make controls EVIDENCE=evidence/linux-ci
+      - name: Verify all campaign routes and authoritative loopback
+        run: |
+          make campaign-playthrough
+          make campaign-net
+          make campaign-verify
+          make campaign-controls > build/campaign-controls.log
+          mv build/campaign-controls.log build/campaign-evidence/controls.log
       - name: Exercise software Vulkan through resize
         run: |
           xvfb-run -a build/gpu_smoke build/shaders
@@ -46,10 +53,22 @@ jobs:
           tar -C build/unpacked -xzf dist/the-lantern-reach-linux-x86_64.tar.gz
           (cd build/unpacked/The-Lantern-Reach && sha256sum -c SHA256SUMS)
           xvfb-run -a python3 scripts/package_smoke.py dist/the-lantern-reach-linux-x86_64.tar.gz evidence/linux-ci/replays build/package-ending.ppm
+      - name: Replay the standalone campaign through credits
+        run: |
+          run=build/campaign-evidence
+          xvfb-run -a build/unpacked/The-Lantern-Reach/play --validate --no-audio --size 680x440 \
+            --campaign-replay "$run/traces" --profile build/campaign-profile --replay-fast \
+            --screenshots "$run/views" --metrics "$run/performance.csv" > "$run/native.log"
+          make doctor > "$run/environment.log"
+          python3 scripts/campaign_evidence.py seal build/levels build/ember-tool "$run" --profile native
+          make campaign-verify
+          tar -C build -czf dist/campaign-linux-evidence.tar.gz campaign-evidence
       - name: Upload verified Linux diagnostic package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: the-lantern-reach-linux-x86_64
-          path: dist/the-lantern-reach-linux-x86_64.tar.gz
+          path: |
+            dist/the-lantern-reach-linux-x86_64.tar.gz
+            dist/campaign-linux-evidence.tar.gz
           if-no-files-found: error
           retention-days: 14

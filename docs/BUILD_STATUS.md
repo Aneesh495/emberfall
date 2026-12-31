@@ -24,3 +24,16 @@ Emberfall runs as a native game and scene workshop. The current acceptance scope
 | G18 Completion | Blocked | Full acceptance and release remain open. |
 
 The renderer currently uses an opaque instanced mesh path, three directional cascades and one six-face point shadow, tiled forward point lighting, and rigid-motion temporal anti-aliasing. Depth clustering, multi-light shadow allocation, image-based lighting, general translucent surfaces and skinned velocity remain. The additive effects pass draws GPU bursts and horizontal ground decals against opaque depth. The physics stress solver uses translating boxes and spheres. The solver also supports rotated convex shapes and opt-in angular response through its bounded single-witness path. The game controller has axis-aligned contacts and current-geometry navigation. The content pipeline cooks native scene and prefab data.
+
+
+## Lantern Reach campaign gates
+
+The engine gates above retain their original scope. The campaign adds a manifest, 33 additional maps, verified control traces and a native campaign playback profile.
+
+| Requirement | Evidence and remaining scope |
+| --- | --- |
+| Campaign lineup | Thirty-six stable IDs and six ordered districts. The cooker checks source and output identity. |
+| Puzzle completion | The route runner and standalone replay checker exercise all rooms. The supplied routes are deterministic diagnostics. Human difficulty results, alternate strategies and individual design acceptance remain open. |
+| Standalone campaign | The release evidence records playback, map loads, renderer metrics and screenshots. |
+| LAN | Authoritative loopback covers all maps and exercises two reconnects and a checkpoint reload in the finale. Physical two-machine LAN remains open. |
+| Product verification | The campaign verifier checks exact tapes and packaged playthrough results. Release notes identify validation profiles and platform gaps. A dedicated Linux GPU and full-duration engine soak remain open. |

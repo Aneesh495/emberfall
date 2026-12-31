@@ -1,0 +1,5 @@
+walk 0 0 3.55
+walk 1 2.8 7
+wait 260
+walk 0 0 -11
+complete

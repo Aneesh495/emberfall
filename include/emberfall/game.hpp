@@ -35,6 +35,7 @@ struct Instance {
     Vec3 size, color, origin, destination;
     float parameter{};
     Mat4 authored;
+    float yaw{};
 };
 
 struct Mechanism {
@@ -73,7 +74,8 @@ struct SimulationState {
 class Game {
 public:
     static constexpr float timestep = 1.0f/60;
-    explicit Game(const Scene& scene, bool allow_incomplete = false, std::shared_ptr<const MeshLibrary> assets = {});
+    explicit Game(const Scene& scene, bool allow_incomplete = false, std::shared_ptr<const MeshLibrary> assets = {},
+                  bool timing_assist = false);
     std::span<const MeshInstance> imported_meshes() const { return imported_; }
 
     void tick(const std::array<Command,2>& commands);
@@ -81,6 +83,7 @@ public:
     std::vector<SkinBatch> skin(float alpha,std::optional<Vec3> remote_first = {}) const;
     const Player& player(std::size_t slot) const { return *world_.get<Player>(players_.at(slot)); }
     std::uint64_t ticks() const { return ticks_; }
+    std::uint64_t scene_revision() const { return scene_revision_; }
     bool completed() const { return completed_; }
     SceneId checkpoint() const { return checkpoint_; }
     std::span<const GameEvent> events() const { return events_; }
@@ -97,6 +100,8 @@ private:
     bool powered(SceneId id) const;
     Vec3 location(SceneId id) const;
     void run_switches();
+    void run_circuits();
+    void reset_devices(SceneId checkpoint);
     void run_devices();
     void interact(std::size_t player);
     void progress();
@@ -108,12 +113,15 @@ private:
     std::array<Entity,2> players_{};
     std::array<Vec3,2> spawn_{};
     std::map<SceneId,Entity> entities_;
+    std::vector<std::pair<SceneId,std::array<SceneId,4>>> circuits_;
+    std::map<SceneId,std::array<SceneId,4>> checkpoint_latches_;
     std::vector<Collider> colliders_;
     CollisionSpace collision_;
     std::vector<GameEvent> events_;
     std::uint64_t ticks_{};
     SceneId checkpoint_{};
-    bool completed_{};
+    std::uint64_t scene_revision_{};
+    bool completed_{}, timing_assist_{}, circuit_scene_{};
 };
 
 std::vector<RenderItem> extract_edit_scene(const Scene& scene, SceneId selected = {});

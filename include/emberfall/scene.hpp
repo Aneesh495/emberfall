@@ -2,6 +2,7 @@
 
 #include "emberfall/math.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -12,7 +13,8 @@ namespace ember {
 
 using SceneId = std::uint32_t;
 enum class Kind : std::uint8_t {
-    decor, solid, spawn, plate, door, exit, checkpoint, mirror, receiver, platform, crate
+    decor, solid, spawn, plate, door, exit, checkpoint, mirror, receiver, platform, crate,
+    ember_plate, gleam_plate, cargo_plate, lever, all, any, latch, timer, inverter
 };
 
 struct Node {
@@ -27,6 +29,7 @@ struct Node {
     Vec3 destination{};
     float parameter{};
     std::string mesh{};
+    std::array<SceneId,4> inputs{};
     friend bool operator==(const Node&, const Node&) = default;
 };
 
@@ -36,6 +39,8 @@ struct Scene {
     friend bool operator==(const Scene&, const Scene&) = default;
 };
 
+bool is_plate(Kind kind);
+bool is_circuit(Kind kind);
 bool valid_mesh_name(std::string_view name);
 std::string_view kind_name(Kind kind);
 void validate_scene(const Scene& scene);
