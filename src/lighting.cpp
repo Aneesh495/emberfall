@@ -1,5 +1,6 @@
 #include "emberfall/lighting.hpp"
 
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -9,6 +10,30 @@ namespace {
 struct ScreenBounds {
     float left{}, top{}, right{}, bottom{};
 };
+
+// Vulkan clips depth against z >= 0 and w-z >= 0. A sphere that
+// is strictly outside either half-space cannot illuminate a visible point.
+// Use double precision for plane evaluation and retain a conservative float
+// error band for the renderer's vertex transforms and plane cancellation.
+bool outside_depth(const Mat4& m, const LightSphere& light, bool far_plane) {
+    const auto coeff = [&](int column) {
+        const double z = m(2,column);
+        return far_plane ? static_cast<double>(m(3,column))-z : z;
+    };
+    const double x=coeff(0), y=coeff(1), z=coeff(2), d=coeff(3);
+    const auto p = light.center;
+    const double center = x*p.x+y*p.y+z*p.z+d;
+    const double radius = static_cast<double>(light.radius)*std::hypot(x,y,z);
+    double magnitude = 1.0;
+    for (int i=0; i<4; ++i) {
+        const double coordinate = i==0 ? p.x : i==1 ? p.y : i==2 ? p.z : 1.0;
+        const double weight = std::abs(static_cast<double>(m(2,i))) +
+            (far_plane ? std::abs(static_cast<double>(m(3,i))) : 0.0);
+        magnitude += weight*(std::abs(coordinate)+(i<3 ? light.radius : 0.0));
+    }
+    const double error = 32.0*std::numeric_limits<float>::epsilon()*magnitude;
+    return std::isfinite(center) && std::isfinite(radius) && center+radius < -error;
+}
 
 std::optional<ScreenBounds> project(const Mat4& view_projection,const LightSphere& light) {
     constexpr auto inf = std::numeric_limits<float>::infinity();
@@ -67,6 +92,7 @@ void TileLights::build(const Mat4& view_projection,std::uint32_t width,std::uint
         if (!finite(light.center) || !std::isfinite(light.radius) || light.radius<=0) {
             throw std::runtime_error("Invalid local light sphere");
         }
+        if (outside_depth(view_projection,light,false) || outside_depth(view_projection,light,true)) continue;
         const auto bounds = project(view_projection,light);
         if (!bounds) continue;
         const auto x0 = tile(bounds->left,width,columns_,-1), x1 = tile(bounds->right,width,columns_,1);

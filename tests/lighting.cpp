@@ -58,6 +58,20 @@ int main() {
         if ((mask[0]&28U)!=28U) throw std::runtime_error("Depth-boundary light lost conservative coverage");
     }
     if (grid.entries()!=12) throw std::runtime_error("Depth light visit accounting mismatch");
+    const std::array perspective_lights{
+        LightSphere{{0,0,-0.5f},0.1f},
+        LightSphere{{0,0,-12.0f},0.5f},
+        LightSphere{{0,0,-0.95f},0.1f},
+        LightSphere{{0,0,-10.05f},0.1f},
+        LightSphere{{0,0,-5.0f},0.1f}
+    };
+    grid.build(perspective(1,1,1,10),64,64,perspective_lights);
+    for (const auto& mask : grid.masks()) {
+        if ((mask[0]&3U) || (mask[0]&28U)!=28U) {
+            throw std::runtime_error("Perspective clip depth coverage mismatch");
+        }
+    }
+    if (grid.entries()!=12) throw std::runtime_error("Perspective depth visit accounting mismatch");
     grid.build(camera,33,31,{});
     if (grid.columns()!=2 || grid.rows()!=1 || grid.entries()!=0 || grid.masks()[0]!=TileLights::Mask{}) {
         throw std::runtime_error("Zero-light resize retained stale masks");
