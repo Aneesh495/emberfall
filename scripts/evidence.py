@@ -92,6 +92,12 @@ def main():
         commands.append(row)
         with (destination / "COMMANDS.jsonl").open("a") as log:
             log.write(json.dumps(row) + "\n")
+        if code != 0:
+            print(f"{name}: exit {code}", flush=True)
+            for path in (out, err):
+                with path.open("rb") as stream:
+                    stream.seek(max(0, path.stat().st_size - 4096))
+                    print(stream.read(4096).decode("utf-8", errors="replace"), flush=True)
         return code == 0
 
     run("doctor", ["./scripts/doctor.sh"])
